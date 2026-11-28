@@ -1,0 +1,96 @@
+export type Group = 'family' | 'employment';
+export type Kind = 'filing' | 'final';
+export interface Chart { columns: string[]; rows: Record<string, string[]> }
+export interface Edition { month: string; source: string; family: Record<Kind, Chart>; employment: Record<Kind, Chart> }
+export interface Publication { checkedAt: string; editions: Edition[] }
+export const indexUrl = 'https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html';
+export const uscisUrl = 'https://www.uscis.gov/visabulletininfo';
+export const paths = {
+  tracking: 'Just tracking the bulletin',
+  adjustment: 'Adjustment of status with USCIS',
+  consular: 'Consular processing through the National Visa Center'
+};
+export const groups = { family: 'Family-sponsored', employment: 'Employment-based' };
+export const fallbackColumn = 'All Chargeability Areas Except Those Listed';
+export const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+const familyNames: Record<string, string> = {
+  F1: 'Unmarried adult children of U.S. citizens',
+  F2A: 'Spouses and children under 21 of permanent residents',
+  F2B: 'Unmarried adult children of permanent residents',
+  F3: 'Married children of U.S. citizens',
+  F4: 'Siblings of adult U.S. citizens'
+};
+const employmentNames: [RegExp, string, string][] = [
+  [/^1st$/i, 'EB-1', 'Priority workers'],
+  [/^2nd$/i, 'EB-2', 'Advanced degrees or exceptional ability'],
+  [/^3rd$/i, 'EB-3', 'Skilled workers and professionals'],
+  [/other workers/i, 'EB-3 Other Workers', 'Workers in jobs requiring less than two years of training'],
+  [/^4th$/i, 'EB-4', 'Certain special immigrants'],
+  [/religious workers/i, 'EB-4 Religious Workers', 'Certain religious workers'],
+  [/unreserved/i, 'EB-5 Unreserved', 'Immigrant investors'],
+  [/rural/i, 'EB-5 Rural', 'Investors in rural areas'],
+  [/high unemployment/i, 'EB-5 High Unemployment', 'Investors in high-unemployment areas'],
+  [/infrastructure/i, 'EB-5 Infrastructure', 'Infrastructure project investors']
+];
+export function category(label: string) {
+  if (familyNames[label]) return { id: label, name: familyNames[label] };
+  const spec = employmentNames.find(([pattern]) => pattern.test(label));
+  return spec ? { id: spec[1], name: spec[2] } : { id: label, name: 'See official row description' };
+}
+export function categories(edition: Edition, group: Group) {
+  const labels = new Set([...Object.keys(edition[group].final.rows), ...Object.keys(edition[group].filing.rows)]);
+  return [...new Map([...labels].map(label => { const c = category(label); return [c.id, c]; })).values()];
+}
+
+const ISO = 'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW';
+const names = new Intl.DisplayNames(['en'], { type: 'region' });
+const overrides: Record<string, string> = { CN: 'China (mainland born)', HK: 'Hong Kong', MO: 'Macau' };
+export const countries = new Map(ISO.split(' ').map(code => [code, overrides[code] ?? names.of(code)!]));
+export function columnFor(columns: string[], area: string, manual: boolean) {
+  if (manual) return columns.find(col => normalize(col) === normalize(area));
+  const country = countries.get(area);
+  if (!country) return;
+  const match = columns.find(col => col.split(/,|\band\b|\//i).some(part => normalize(part) === normalize(country)));
+  return match ?? columns.find(col => normalize(col) === normalize(fallbackColumn));
+}
+export function readCell(chart: Chart, id: string, area: string, manual: boolean) {
+  const label = Object.keys(chart.rows).find(label => category(label).id === id);
+  const column = columnFor(chart.columns, area, manual);
+  return { label, column, value: label && column ? chart.rows[label][chart.columns.indexOf(column)] : undefined };
+}
+const months = 'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' ');
+export function isoCutoff(raw: string) {
+  const match = /^(\d{2})([A-Z]{3})(\d{2})$/.exec(raw);
+  if (!match || !months.includes(match[2])) return;
+  const year = Number(match[3]) >= 70 ? 1900 + Number(match[3]) : 2000 + Number(match[3]);
+  const iso = [year, String(months.indexOf(match[2]) + 1).padStart(2, '0'), match[1]].join('-');
+  const d = new Date(iso + 'T00:00:00Z');
+  return Number.isFinite(d.getTime()) && d.toISOString().startsWith(iso) ? iso : undefined;
+}
+export function displayCutoff(raw?: string) {
+  if (raw === 'C') return 'Current';
+  if (raw === 'U') return 'Unavailable';
+  const iso = raw && isoCutoff(raw);
+  return iso ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso)) : 'No matching row';
+}
+export function compareDate(raw: string | undefined, priority: string) {
+  if (!priority || !raw) return '';
+  if (raw === 'C') return 'Current for all priority dates.';
+  if (raw === 'U') return 'Unavailable for all priority dates.';
+  return priority < isoCutoff(raw)! ? 'Your date is earlier than this cutoff.' : 'Your date is on or after this cutoff.';
+}
+export function monthName(month: string, short = false) {
+  return new Intl.DateTimeFormat('en-US', { month: short ? 'short' : 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(month + '-01T12:00:00Z'));
+}
+export function currentMonth(now = new Date()) {
+  const parts = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: '2-digit', timeZone: 'America/New_York' }).formatToParts(now);
+  return parts.find(p => p.type === 'year')!.value + '-' + parts.find(p => p.type === 'month')!.value;
+}
+export function editionStatus(month: string) {
+  const today = currentMonth();
+  return month === today ? 'Current' : month > today ? 'Upcoming' : 'Archived';
+}
+export function checkTime(time: string) {
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York', timeZoneName: 'short' }).format(new Date(time));
+}

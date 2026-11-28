@@ -1,0 +1,25 @@
+{
+  "name": "bulletin-watch",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run build && wrangler d1 migrations apply DB --local && wrangler dev --local",
+    "build": "astro build",
+    "check": "astro check && tsc -p worker/tsconfig.json",
+    "test": "node --test tests/*.test.ts",
+    "deploy": "npm run check && npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@cloudflare/workers-types": "^5.20261128.1",
+    "@types/node": "^24.19.4",
+    "astro": "^7.4.13",
+    "playwright-core": "^1.65.1",
+    "typescript": "~5.9.3",
+    "wrangler": "^4.169.0"
+  }
+}
