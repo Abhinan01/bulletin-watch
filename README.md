@@ -26,7 +26,7 @@ flowchart LR
     Mail --> Reader
 ```
 
-The Worker serves the site and checks enabled sources on a one-minute schedule. It compares chart facts, ignoring unrelated page edits. When a source is unavailable, the last verified entries keep their original verification date. The pilot uses verified manual imports for State Department updates while automated access is unavailable.
+The Worker serves the site and checks enabled sources every 10 minutes. It compares chart facts, ignoring unrelated page edits. When a source is unavailable, the last verified entries keep their original verification date. The pilot uses verified manual imports for State Department updates while automated access is unavailable.
 
 ## Quick start
 

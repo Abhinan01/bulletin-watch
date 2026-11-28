@@ -5,8 +5,8 @@ import { operatorDetails } from '../worker/operator.ts';
 const configFile='.pilot.wrangler.jsonc';
 const config=existsSync(configFile) ? JSON.parse(readFileSync(configFile,'utf8')) : undefined;
 if(config?.workers_dev!==true || config.vars?.PUBLIC_ENABLED!=='true' || !operatorDetails(config.vars ?? {}) ||
-   JSON.stringify(config.triggers?.crons)!==JSON.stringify(['* * * * *'])){
-  console.error('Public deployment is blocked. Follow the launch checklist, set the real operator details, and enable public hosting and the one-minute schedule in .pilot.wrangler.jsonc.');
+   JSON.stringify(config.triggers?.crons)!==JSON.stringify(['*/10 * * * *'])){
+  console.error('Public deployment is blocked. Follow the launch checklist, set the real operator details, and enable public hosting and the 10-minute schedule in .pilot.wrangler.jsonc.');
   process.exit(1);
 }
 const cli='node_modules/wrangler/bin/wrangler.js';

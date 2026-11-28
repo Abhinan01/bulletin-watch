@@ -35,7 +35,7 @@ Edit the ignored `.pilot.wrangler.jsonc` in a text editor:
 
 - Set `OPERATOR_NAME` and `OPERATOR_EMAIL` in `vars`. These are published on the privacy page.
 - Set `workers_dev` to `true` and `PUBLIC_ENABLED` to `"true"`. Keep `preview_urls` false.
-- Set `triggers.crons` to `["* * * * *"]`. Set each of `CHECK_STATE` and `CHECK_USCIS` to `"true"` only after confirming that source’s access rules and reachability. Set `MAIL_ENABLED` to `"true"` only after approving live mail.
+- Set `triggers.crons` to `["*/10 * * * *"]`. The `CHECK_STATE` and `CHECK_USCIS` variables control source checks independently. The Worker checks each source’s robots rules before fetching its bulletin pages and honors retry delays. Set `MAIL_ENABLED` to `"true"` only after approving live mail.
 - For a new Cloudflare account, create its database with `npx wrangler d1 create bulletin-watch` and copy its ID into `d1_databases`. Set `PUBLIC_ORIGIN` to that account’s actual HTTPS workers.dev URL. For the existing account, use the binding already in the template.
 
 ```sh
@@ -46,7 +46,7 @@ Deployment validates the public flags and operator details, builds Astro, applie
 
 ## Operate the pilot
 
-**Verify the one-minute schedule.** In Cloudflare, open **Workers & Pages → bulletin-watch → Settings → Triggers** and check for `* * * * *`. Deployment output also prints the schedule. The trigger uses UTC. With agency checks enabled, wait a few minutes and check these records. [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+**Verify the 10-minute schedule.** In Cloudflare, open **Workers & Pages → bulletin-watch → Settings → Triggers** and check for `*/10 * * * *`. Deployment output also prints the schedule. The trigger uses UTC. After the next scheduled check, inspect these records. [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
 
 ```sh
 npx wrangler d1 execute DB --config .pilot.wrangler.jsonc --remote \
