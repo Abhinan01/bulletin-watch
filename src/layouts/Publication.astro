@@ -11,7 +11,7 @@ const nav = [['/', 'Bulletin lookup'], ['/guide/', 'Reading guide'], ['/sources/
 <title>{title} · Bulletin Watch</title><link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 </head><body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="mast"><div class="shell mast-inner"><a class="brand" href="/">Bulletin Watch</a>
+<header class="mast"><div class="shell mast-inner"><a class="brand" href="/"><span class="paper-mark" aria-hidden="true"><i></i></span>Bulletin Watch</a>
 <nav aria-label="Main navigation">{nav.map(([url, name]) => <a href={url} aria-current={active === name ? 'page' : undefined}>{name}</a>)}</nav>
 </div></header>
 <main class="shell" id="main"><slot /></main>
