@@ -101,6 +101,13 @@ function renderRow() {
   const pathSource = el<HTMLAnchorElement>('path-source');
   pathSource.href = path === 'adjustment' ? facts.decision?.source ?? e.uscisPending?.[group]?.source ?? uscisUrl : '/guide/';
   pathSource.textContent = path === 'adjustment' ? 'USCIS filing charts ↗' : 'Reading guide';
+  if (path === 'adjustment') {
+    pathSource.target = '_blank';
+    pathSource.rel = 'noopener';
+  } else {
+    pathSource.removeAttribute('target');
+    pathSource.removeAttribute('rel');
+  }
   el<HTMLAnchorElement>('row-source').href = e.source;
   el('lookup-status').textContent = '';
   row.hidden = false;

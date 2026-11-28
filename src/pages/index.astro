@@ -12,11 +12,11 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
 <img class="engraving" src="/ellis-island.jpg" alt="" width="960" height="320" fetchpriority="high" />
 <div class="cover-copy"><div class="eyebrow"><span class="rule"></span><span id="edition-kicker">Verified visa bulletin</span></div>
 <h1 id="edition-title">{monthName(e.month)}</h1>
-<a id="official" href={e.source}>View official bulletin <span aria-hidden="true">↗</span></a></div>
+<a id="official" href={e.source} target="_blank" rel="noopener">View official bulletin <span aria-hidden="true">↗</span></a></div>
 </section>
 <div class="verification"><span><i class="verified-dot"></i> Verified source</span><span>Last successful check <time id="checked" datetime={checkedAt}>{checkTime(checkedAt)}</time></span></div>
 <p hidden id="stale" class="notice">Showing the last verified edition. Check the official source for newer information.</p>
-<noscript><p class="notice">Enable JavaScript to look up a row or request email alerts. You can also read the <a href={e.source}>official bulletin for {monthName(e.month)}</a>.</p></noscript>
+<noscript><p class="notice">Enable JavaScript to look up a row or request email alerts. You can also read the <a href={e.source} target="_blank" rel="noopener">official bulletin for {monthName(e.month)}</a>.</p></noscript>
 <div class="lookup-layout">
 <div class="lookup">
 <div class="section-title"><span class="eyebrow ink-red"><span class="rule"></span> Bulletin lookup</span><h2>Find your bulletin row</h2><p>Look up both cutoff dates for your selection. No email address is needed.</p></div>
@@ -31,14 +31,14 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
 <div class="field"><label for="path">Processing path</label><select id="path">{Object.entries(paths).map(([val,label])=><option value={val}>{label}</option>)}</select></div>
 <div class="field"><label for="priority">Priority date <span class="optional">Optional</span></label><input type="date" id="priority" autocomplete="off" aria-describedby="private-help" /><p class="help" id="private-help">Compared privately in this browser. Emails include the category cutoffs and instructions for comparing your date.</p></div>
 <div class="lookup-actions">
-  <div class="terms-line"><input id="terms" type="checkbox" required autocomplete="off" aria-describedby="terms-help" /><div><label for="terms">I agree to the Terms of Service.</label> <a href="/terms/" target="_blank" rel="noopener">Read the terms<span class="sr-only"> (opens in a new tab)</span></a><p class="help" id="terms-help">Required for both lookup and email alerts.</p></div></div>
+  <div class="terms-line"><input id="terms" type="checkbox" required autocomplete="off" aria-describedby="terms-help" /><div><label for="terms">I agree to the Terms of Service.</label> <a href="/terms/">Read the terms</a><p class="help" id="terms-help">Required for both lookup and email alerts.</p></div></div>
   <button id="lookup-button" type="submit" class="action" aria-controls="row-preview" disabled>Look up bulletin</button>
 </div>
 </form>
 <p id="lookup-status" class="help" role="status"></p>
 <section hidden id="row-preview" class="row-preview" aria-labelledby="preview-title"><div class="row-heading"><h2 id="preview-title" tabindex="-1">Your bulletin row</h2><span id="preview-month"></span></div>
 <p id="summary"></p><div class="date-grid">{(['filing','final'] as const).map(kind => <div><h3>{kind==='filing'?'Dates for Filing':'Final Action Dates'}</h3><strong id={kind}></strong><p class="comparison" id={kind+'-compare'}></p></div>)}</div>
-<p class="help" id="official-column"></p><p id="path-note"></p><div class="sources"><a id="row-source" href={e.source}>Official bulletin ↗</a><a id="path-source" href="/guide/">Reading guide</a></div>
+<p class="help" id="official-column"></p><p id="path-note"></p><div class="sources"><a id="row-source" href={e.source} target="_blank" rel="noopener">Official bulletin ↗</a><a id="path-source" href="/guide/">Reading guide</a></div>
 </section>
 <section class="subscribe"><h2>Follow this row</h2><p>Get each new monthly bulletin, even when your row stays the same. We’ll also email you when its cutoffs change. Confirm by email before alerts start. You can unsubscribe from any alert. <a href="/sources/#privacy">Read the privacy notice</a>.</p>
 <p class="help" id="email-availability" role="status"></p><form id="signup" method="post" action="/api/subscribe" novalidate><label for="email">Email address</label><div class="email-line"><input id="email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="254" /><button id="signup-button" type="submit" disabled>Email me when this changes</button></div></form><p id="signup-status" role="status"></p></section>

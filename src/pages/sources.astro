@@ -7,7 +7,7 @@ import { indexUrl, uscisUrl } from '../lib/bulletin';
   <p class="eyebrow ink-red"><span class="rule"></span> Publication notes</p>
   <h1>Sources &amp; privacy</h1>
   <p>Bulletin Watch is an independent pilot. It is operated separately from USCIS and the U.S. Department of State. Check the agencies for official information.</p>
-  <p><a href={indexUrl}>State Department Visa Bulletin ↗</a> · <a href={uscisUrl}>USCIS filing charts ↗</a></p>
+  <p><a href={indexUrl} target="_blank" rel="noopener">State Department Visa Bulletin ↗</a> · <a href={uscisUrl} target="_blank" rel="noopener">USCIS filing charts ↗</a></p>
 
   <h2 id="privacy">What we collect</h2>
   <p>The lookup runs in your browser. Checking the terms box for a lookup creates no subscription or consent record on our server.</p>
@@ -21,7 +21,7 @@ import { indexUrl, uscisUrl } from '../lib/bulletin';
   <p>Confirmation links expire after 48 hours and work once. Management links expire after 90 days. While the cleanup schedule is running, the next hourly cleanup removes expired links and pending signups. The signup cooldown lasts one hour, and its keyed digest is removed on the next hourly cleanup.</p>
   <p>Unsubscribe removes one subscription immediately. Delete all removes every subscription for the verified address. Both remove the associated links and queued delivery records. An email already in transit may still arrive. Unsent jobs stay queued until handled or removed. After a confirmed or uncertain send, its delivery record is kept for 30 days plus the cleanup interval. Google’s relay keeps a random ID and timestamp for duplicate protection and removes receipts older than seven days on the next sending day.</p>
   <p>Deleted rows can remain in Cloudflare D1 recovery history for up to seven days on Workers Free. Email providers and recipients can retain messages already sent. Earlier pilot messages were sent through AgentMail, which received the recipient address and message. If the site is paused, the operator handles outstanding deletion requests and retention cleanup.</p>
-  <p><a href="/manage/">Manage or delete email subscriptions</a> · <a href="https://developers.cloudflare.com/d1/reference/time-travel/">Cloudflare D1 recovery history</a></p>
+  <p><a href="/manage/">Manage or delete email subscriptions</a> · <a href="https://developers.cloudflare.com/d1/reference/time-travel/" target="_blank" rel="noopener">Cloudflare D1 recovery history</a></p>
 
   <h2>Operator contact</h2>
   <p id="operator-contact"><a href="/api/operator">View the operator’s contact details</a></p>

@@ -57,7 +57,6 @@ button,input,select { font: inherit }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px }
 .skip { position: fixed; top: -7rem; left: 1rem; padding: .7rem; background: var(--field); z-index: 9 }
 .skip:focus { top: 1rem }
-.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 .shell { width: min(72rem,calc(100% - clamp(2rem,9vw,10rem))); margin-inline: auto }
 .mast { border-top: 4px solid var(--wine); border-bottom: 1px solid var(--rule) }
 .mast-inner, .brand, nav, .edition-bar, #edition-switch, .verification, .row-heading, .field-heading, .sources, footer, .eyebrow { display: flex; align-items: center }
