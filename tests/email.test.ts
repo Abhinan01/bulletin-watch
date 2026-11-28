@@ -48,4 +48,12 @@ test('pending wording requires an explicit month and verified later choices prod
     assert.match(output,/Dates for Filing/);
     assert.match(output,/Final Action Dates/);
   }
+  const returnedToPending=renderAlert({...sample,edition:waiting,original:confirmed})!;
+  for(const output of [returnedToPending.body,returnedToPending.html]){
+    assert.match(output,/USCIS reported that its filing chart is pending for the December 2026 bulletin for EB-2 · Nepal/);
+    assert.match(output,/USCIS has not yet confirmed which chart applies for this month/);
+    assert.doesNotMatch(output,/confirmed unverified|Your category cutoff:/);
+    assert.match(output,/Dates for Filing/);
+    assert.match(output,/Final Action Dates/);
+  }
 });

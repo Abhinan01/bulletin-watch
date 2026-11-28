@@ -1,10 +1,11 @@
 import { renderAlert } from '../src/lib/email.ts';
 import { eventFor } from '../src/lib/changes.ts';
-import { publicationWrites } from '../src/lib/publication-update.ts';
+import { archiveQuery, publicationWrites } from '../src/lib/publication-update.ts';
 import seed from '../src/data/verified.json' with { type: 'json' };
 import { paths } from '../src/lib/bulletin.ts';
+import { mergeUscisGuidance } from './guidance.ts';
 import type { OperatorConfig } from './operator.ts';
-import type { Group, Publication } from '../src/lib/bulletin.ts';
+import type { Edition, Group, Publication } from '../src/lib/bulletin.ts';
 export interface Env extends OperatorConfig { DB: D1Database; ASSETS: Fetcher; MAILAPP_SECRET?: string; MAILAPP_URL?: string; MAIL_ENABLED?:string; PUBLIC_ORIGIN?: string; PUBLIC_ENABLED?:string; CHECK_STATE?:string; CHECK_USCIS?:string }
 export interface Subscriber {
   id: number; email: string; pref_group: Group; category: string; area: string;
@@ -25,8 +26,17 @@ export async function publish(db: D1Database, next: Publication, observed?:Publi
   const baseline=await db.prepare('INSERT OR IGNORE INTO publication VALUES(1,?,?)').bind(next.checkedAt,JSON.stringify(next)).run();
   if(baseline.meta.changes) return;
   const previous = observed ?? await latest(db);
-  const archive=await db.prepare('SELECT edition FROM edition_history ORDER BY month DESC LIMIT 3').all<{edition:string}>();
-  const writes = publicationWrites(previous,next,initial.checkedAt,Date.now(),archive.results.map(r=>JSON.parse(r.edition)));
+  const historyQuery=archiveQuery(next.editions);
+  const archive=await db.prepare(historyQuery.sql).bind(...historyQuery.values).all<{edition:string}>();
+  const history:Edition[]=archive.results.map(r=>JSON.parse(r.edition));
+  const editions=next.editions.map(edition=>{
+    if(previous.editions.some(e=>e.month===edition.month)) return edition;
+    const old=history.find(e=>e.month===edition.month);
+    if(!old) return edition;
+    const guidance=mergeUscisGuidance(old,{choices:edition.uscis ?? {},pending:edition.uscisPending ?? {}});
+    return {...edition,...guidance};
+  });
+  const writes = publicationWrites(previous,{...next,editions},initial.checkedAt,Date.now(),history);
   if (writes.length) await db.batch(writes.map(w => db.prepare(w.sql).bind(...w.values)));
 }
 type RevisionSelection = Pick<Subscriber,'id'|'pref_group'|'category'|'area'|'manual'|'path'>;

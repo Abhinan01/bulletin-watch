@@ -1,7 +1,7 @@
 import { category, currentMonth, fallbackColumn, indexUrl, isoCutoff, monthName, normalize } from '../src/lib/bulletin.ts';
 import type { Chart, Edition, Group, Kind, Publication } from '../src/lib/bulletin.ts';
 
-import { plain, bulletinNotes, parseUscisGuidance, uscisMonthlyLink } from './guidance.ts';
+import { plain, bulletinNotes, mergeUscisGuidance, parseUscisGuidance, uscisMonthlyLink } from './guidance.ts';
 import { uscisUrl } from '../src/lib/bulletin.ts';
 export function discover(html: string, now: Date) {
   const current = currentMonth(now);
@@ -58,7 +58,7 @@ async function officialHtml(url:string) {
 }
 export async function fetchPublication(previous?:Publication, read:Reader=officialHtml, now=new Date()):Promise<Publication> {
   const checkedAt=now.toISOString();
-  let editions:Edition[]=previous?.editions.map(e=>({...e,verifiedAt:e.verifiedAt ?? previous.checkedAt,uscisPending:undefined})) ?? [];
+  let editions:Edition[]=previous?.editions.map(e=>({...e,verifiedAt:e.verifiedAt ?? previous.checkedAt,...mergeUscisGuidance(e)})) ?? [];
   let dosChecked=false;
   try {
     const refs=discover((await read(indexUrl)).html,now);
@@ -66,7 +66,7 @@ export async function fetchPublication(previous?:Publication, read:Reader=offici
     for(const ref of refs) {
       const e=parseEdition((await read(ref.source)).html,ref.month,ref.source);
       const old=editions.find(x=>x.month===e.month);
-      verified.push({...e,verifiedAt:checkedAt,uscis:old?.uscis});
+      verified.push({...e,verifiedAt:checkedAt,...mergeUscisGuidance(old)});
     }
     editions=verified; dosChecked=true;
   } catch { /* Keep the complete last verified DOS snapshot. */ }
@@ -77,10 +77,9 @@ export async function fetchPublication(previous?:Publication, read:Reader=offici
       const link=uscisMonthlyLink(index.html,e.month,index.url);
       let source=index;
       if(link) { try { source=await read(link); } catch { /* The index may contain its own decision. */ } }
-      const {choices,pending}=parseUscisGuidance(source.html,e.month,source.url,checkedAt);
-      e.uscisPending=pending;
-      if(Object.keys(choices).length) e.uscis={...e.uscis,...choices};
-      if(Object.keys(choices).length || Object.keys(pending).length) choicesChecked=true;
+      const guidance=parseUscisGuidance(source.html,e.month,source.url,checkedAt);
+      Object.assign(e,mergeUscisGuidance(e,guidance));
+      if(Object.keys(guidance.choices).length || Object.keys(guidance.pending).length) choicesChecked=true;
     }
   } catch { /* An unavailable USCIS page never changes a DOS cutoff. */ }
   if (!editions.length || !dosChecked && !choicesChecked) throw Error('No official source verified');

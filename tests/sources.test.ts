@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fetchPublication} from '../worker/source.ts';
-import {parseChoices,uscisMonthlyLink,bulletinNotes} from '../worker/guidance.ts';
+import {parseChoices,parseUscisGuidance,mergeUscisGuidance,uscisMonthlyLink,bulletinNotes} from '../worker/guidance.ts';
 import {retryTime} from '../worker/http.ts';
 import {selectionFacts,indexUrl,uscisUrl,type Edition,type Publication} from '../src/lib/bulletin.ts';
 import {editionFacts,eventFor} from '../src/lib/changes.ts';
@@ -31,6 +31,45 @@ test('independent source failure preserves official edition and timestamps',asyn
   await assert.rejects(fetchPublication(after,async()=>{throw Error('429');},new Date(time)));
   assert.equal(retryTime('300',0,60000),300000);
   assert.equal(retryTime('Sat, 28 Nov 2026 15:00:00 GMT',0,60000),Date.parse(time));
+});
+test('partial USCIS announcements replace the affected status and preserve other groups and months',async()=>{
+  const observed:Publication=structuredClone(seed);
+  const originalTime=observed.checkedAt;
+  const [nov,dec]=observed.editions;
+  for(const edition of [nov,dec]) {
+    edition.uscis={family:{source:uscisUrl,chart:'filing',verifiedAt:originalTime}};
+    edition.uscisPending={employment:{source:uscisUrl,verifiedAt:originalTime}};
+  }
+  const nextCheck = async (previous:Publication, guidance:string, when:string) =>
+    fetchPublication(previous,async url=>{
+      if(url!==uscisUrl) throw Error('State source unavailable');
+      return {html:guidance,url};
+    },new Date(when));
+  const pending='<p>USCIS has not yet announced which chart applies for family-sponsored cases in November 2026.</p>';
+  const partial=await nextCheck(observed,pending,time);
+  const [updated,untouched]=partial.editions;
+  assert.equal(updated.uscis?.family,undefined);
+  assert.equal(updated.uscisPending?.family?.verifiedAt,time);
+  assert.deepEqual(updated.uscisPending?.employment,nov.uscisPending?.employment);
+  assert.deepEqual(untouched.uscis,dec.uscis);
+  assert.deepEqual(untouched.uscisPending,dec.uscisPending);
+  const family={pref_group:'family',category:'F1',area:'NP',manual:0,path:'adjustment'} as const;
+  assert.equal(selectionFacts(updated,family).kind,undefined);
+  assert.equal(eventFor(updated,nov,family),'uscis');
+  assert.equal(eventFor(updated,nov,{...family,path:'consular'}),undefined);
+  const repeated=await nextCheck(partial,pending,'2026-11-28T15:01:00.000Z');
+  assert.equal(editionFacts(repeated.editions[0]),editionFacts(updated));
+  assert.equal(eventFor(repeated.editions[0],updated,family),undefined);
+
+  const decision='<h2>Filing charts for November 2026</h2><p>For all family-sponsored categories, you must use the Final Action Dates chart.</p>';
+  const later=await nextCheck(partial,decision,'2026-11-28T15:02:00.000Z');
+  assert.equal(later.editions[0].uscisPending?.family,undefined);
+  assert.equal(later.editions[0].uscis?.family?.chart,'final');
+  assert.equal(eventFor(later.editions[0],updated,family),'uscis');
+  assert.equal(nov.uscis?.family?.chart,'filing');
+  assert.deepEqual(parseUscisGuidance(decision+pending,'2026-11',uscisUrl,time),{choices:{},pending:{}});
+  const legacy={...nov,uscisPending:{family:{source:uscisUrl,verifiedAt:time}}};
+  assert.equal(mergeUscisGuidance(legacy).uscis.family,undefined);
 });
 test('formatting and verification timestamps do not change bulletin facts',()=>{
   const e:Edition=structuredClone(seed.editions[0]);

@@ -1,4 +1,4 @@
-import { monthName, normalize, type BulletinNote, type FilingChoice, type Group, type SourceVerification } from '../src/lib/bulletin.ts';
+import { monthName, normalize, type BulletinNote, type Edition, type FilingChoice, type Group, type SourceVerification } from '../src/lib/bulletin.ts';
 
 export function plain(html: string) {
   return html.replace(/<!--[\s\S]*?-->/g,'').replace(/<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>/gi,' ')
@@ -90,10 +90,31 @@ export function parseUscisGuidance(html:string,month:string,source:string,verifi
       decision.overrides={[category]:kind(chart)};
     }
     decision.currentOrLaterFinal=exceptionPeriods.has('/'+g) || exceptionPeriods.has(target+'/'+g);
-    choices[g]=decision;
-    delete pending[g];
+    // Conflicting statements for the same group cannot verify a new status.
+    if (pending[g]) delete pending[g];
+    else choices[g]=decision;
   }
   return {choices,pending};
+}
+export function mergeUscisGuidance(previous?: Edition, observed?: ReturnType<typeof parseUscisGuidance>) {
+  const uscis = {...previous?.uscis};
+  const uscisPending = {...previous?.uscisPending};
+  for (const group of ['family', 'employment'] as const) {
+    const choice = observed?.choices[group];
+    const pending = observed?.pending[group];
+    if (choice) {
+      uscis[group] = choice;
+      delete uscisPending[group];
+    } else if (pending) {
+      uscisPending[group] = pending;
+      delete uscis[group];
+    } else if (uscis[group] && uscisPending[group]) {
+      // Older snapshots could contain both. Keep the most recent agency evidence.
+      if (Date.parse(uscis[group].verifiedAt) > Date.parse(uscisPending[group].verifiedAt)) delete uscisPending[group];
+      else delete uscis[group];
+    }
+  }
+  return {uscis, uscisPending};
 }
 export function parseChoices(html:string,month:string,source:string,verifiedAt:string) {
   return parseUscisGuidance(html,month,source,verifiedAt).choices;

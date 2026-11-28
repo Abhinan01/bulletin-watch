@@ -183,6 +183,47 @@ test('fixture inbox receives unchanged month, targeted correction and delayed US
   db.close();
 });
 
+test('relisting an archived bulletin creates only alerts for rows corrected since it was last listed',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-28T12:00:00Z')});
+  const {db,env}=database();
+  const [current,upcoming]=seed.editions;
+  const withGuidance:Edition={...upcoming,uscis:{employment:{chart:'filing',source:'https://www.uscis.gov/visabulletininfo',verifiedAt:'2026-11-28T12:00:00Z'}}};
+  const update=async(editions:Edition[])=>{
+    t.mock.timers.tick(60000);
+    await publish(env.DB,{checkedAt:new Date().toISOString(),editions});
+    await expandRevision(env);
+  };
+  await update([current]);
+  const inbox=testInbox(env);
+  for(const area of ['NP','IN']){
+    const email=area.toLowerCase()+'@example.invalid';
+    assert.equal(await subscribe({...acceptedSelection,area,email},env),202);
+    await inbox.confirm(email);
+  }
+  await update([current,withGuidance]);
+  await inbox.flush();
+  assert.equal(inbox.messages.filter(m=>m.event==='revision-1').length,2);
+  await update([current]);
+  // This edition must still be found if it is outside the three newest archive keys.
+  for(const month of ['2027-01','2027-02','2027-03']){
+    db.prepare('INSERT INTO edition_history VALUES(?,?)').run(month,JSON.stringify({...upcoming,month}));
+  }
+  await update([current,upcoming]);
+  assert.equal(db.prepare('SELECT count(*) n FROM revisions').get()?.n,1);
+  const latest=JSON.parse(db.prepare('SELECT payload FROM publication').get()!.payload as string);
+  assert.deepEqual(latest.editions[1].uscis,withGuidance.uscis);
+  await update([current]);
+  const corrected=structuredClone(upcoming);
+  corrected.employment.final.rows['2nd'][2]='15NOV13';
+  await update([current,corrected]);
+  await inbox.flush();
+  const affected=inbox.messages.filter(m=>m.event==='revision-2');
+  assert.equal(affected.length,1);
+  assert.equal(affected[0].email,'in@example.invalid');
+  assert.match(affected[0].subject,/Correction/);
+  db.close();
+});
+
 test('preference edits and complete deletion also clear queued jobs and hashed links',async t=>{
   t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-28T12:00:00Z')});
   const {db,env}=database();await publish(env.DB,seed);

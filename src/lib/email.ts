@@ -46,8 +46,15 @@ export function renderAlert({edition:e,original,prior,selection:s,origin,token,c
     if(affected.length) changes+=' and '+affected.join(' and ');
   }
   const decision=facts.kind?chartNames[facts.kind]:'unverified';
+  const pending=s.path==='adjustment' ? e.uscisPending?.[s.pref_group] : undefined;
   const selectionLabel=' for '+s.category+' · '+country;
-  const summary=correction?'The State Department issued a correction to the '+month+' bulletin':followup?'USCIS confirmed '+decision+' for the '+month+' bulletin':'The State Department published the '+month+' bulletin';
+  let summary='The State Department published the '+month+' bulletin';
+  if(correction) summary='The State Department issued a correction to the '+month+' bulletin';
+  else if(followup) {
+    if(facts.kind) summary='USCIS confirmed '+decision+' for the '+month+' bulletin';
+    else if(pending) summary='USCIS reported that its filing chart is pending for the '+month+' bulletin';
+    else summary='We could not verify the USCIS chart choice for the '+month+' bulletin';
+  }
   const sentence=summary+selectionLabel+', and '+changes+'.';
   const prevMonthName=monthName(new Date(Date.UTC(+e.month.slice(0,4),+e.month.slice(5)-2,1)).toISOString().slice(0,7));
   const headings=['Chart',(correction?'Original · ':'Previous · ')+(correction?month:prevMonthName),(correction?'Corrected · ':'This month · ')+month,'Change'];
@@ -57,7 +64,6 @@ export function renderAlert({edition:e,original,prior,selection:s,origin,token,c
     ['Official chart column',facts.filing.column===facts.final.column?facts.final.column ?? 'Not verified':'Filing: '+(facts.filing.column ?? 'Not verified')+' · Final action: '+(facts.final.column ?? 'Not verified')],
     ['Processing path',paths[s.path]]
   ];
-  const pending=s.path==='adjustment' ? e.uscisPending?.[s.pref_group] : undefined;
   const guidance=s.path==='adjustment'
     ? facts.kind
       ? 'USCIS filing chart for '+month+': '+decision+' · Your category cutoff: '+fullDate(facts.cutoff)+'.'
