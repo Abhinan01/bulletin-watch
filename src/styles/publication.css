@@ -8,7 +8,7 @@
   --field: #fafaff;
   --field-edge: #767987;
   --selected: #e2e5ff;
-  --midnight: #050a44;
+  --date-ink: #050a44;
   --reference: #e7e7f1;
   --row-paper: #f8f8ff;
   --notice: #e4e7f5;
@@ -23,6 +23,35 @@
   --serif: Georgia, serif;
   --sans: system-ui, sans-serif;
   font-family: var(--sans); color: var(--ink); background: var(--paper);
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --paper: #181818;
+    --ink: #f6f3ef;
+    --muted: #bebbb7;
+    --accent: #f58b4d;
+    --rule: #404040;
+    --field: #212121;
+    --field-edge: #77736f;
+    --selected: #2d2d2d;
+    --date-ink: #f6f3ef;
+    --reference: #202020;
+    --row-paper: #202020;
+    --notice: #292929;
+    --verified: #ddd8d3;
+    --focus: #f58b4d;
+    --button-ink: #181818;
+    --button-hover: #fbab7b;
+    --cover: #101010;
+    --cover-ink: #f6f3ef;
+    --cover-detail: #f58b4d;
+    --cover-link: #f6f3ef;
+  }
+
+  .cover { box-shadow: inset 0 0 0 1px var(--rule) }
+  .cover a { text-decoration-color: var(--accent) }
 }
 
 * { box-sizing: border-box }
@@ -115,7 +144,7 @@ input[type=radio] { accent-color: var(--accent); width: 1.05rem; height: 1.05rem
 .date-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); margin: .9rem 0; padding: .95rem 0; border-block: 1px solid var(--rule) }
 .date-grid>div+div { border-left: 1px solid var(--rule); padding-left: 1.25rem }
 .date-grid h3 { font: 550 .85rem var(--sans); margin-bottom: .35rem }
-.date-grid strong { font: 620 clamp(1.25rem,2.5vw,1.75rem)/1.25 var(--sans); color: var(--midnight); font-variant-numeric: tabular-nums }
+.date-grid strong { font: 620 clamp(1.25rem,2.5vw,1.75rem)/1.25 var(--sans); color: var(--date-ink); font-variant-numeric: tabular-nums }
 .comparison { font-size: .85rem; margin-top: .3rem; }
 .sources { flex-wrap: wrap; gap: 1.15rem; margin-top: .65rem }
 .subscribe { margin-top: 1.85rem }
