@@ -4,7 +4,7 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
-  "vars": { "MAIL_ENABLED": "false", "PUBLIC_ORIGIN": "https://bulletin-watch.bulletin-watch.workers.dev" },
+  "vars": { "MAIL_ENABLED": "true", "PUBLIC_ORIGIN": "https://bulletin-watch.bulletin-watch.workers.dev" },
   "preview_urls": false,
   "assets": { "directory": "./dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "d1_databases": [{ "binding": "DB", "database_name": "bulletin-watch", "database_id": "60f80fd2-faf6-423e-bf53-021e0daf1356", "migrations_dir": "migrations" }],

@@ -1,6 +1,6 @@
 # Bulletin Watch
 
-An independent U.S. immigrant Visa Bulletin reference built with Astro, TypeScript, a Cloudflare Worker and D1. The public workers.dev site uses its existing AgentMail inbox. This checkout contains the MailApp pilot. Local development uses a separate D1 database and starts with delivery off.
+An independent U.S. immigrant Visa Bulletin reference built with Astro, TypeScript, a Cloudflare Worker and D1. The public workers.dev site uses a dedicated Google Apps Script MailApp sender. Local development uses its own D1 database and sends email only when local relay credentials are supplied.
 
 [Public site](https://bulletin-watch.bulletin-watch.workers.dev) · [State Department index](https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html) · [USCIS filing charts](https://www.uscis.gov/visabulletininfo)
 
@@ -43,16 +43,16 @@ npm run bulletin:import -- --index /path/to/index.html \
 3. Choose **Deploy → New deployment → Web app**. Execute as the dedicated owner, allow access by **Anyone**, and authorize MailApp for that account. Copy the deployed URL ending in `/exec`. The script authenticates the Worker’s signed POST before any send. For script changes, publish a new version under **Manage deployments**.
 4. For a private local integration test, set `MAILAPP_URL` and `MAILAPP_SECRET` in the ignored `.dev.vars` file, together with `MAIL_ENABLED="true"` and `PUBLIC_ORIGIN="https://bulletin-watch.bulletin-watch.workers.dev"`. Use an inbox you control. Links target the configured public origin. Local automated tests exercise confirmation and management against local D1 without contacting Google.
 
-### Public cutover, when ready
+### Public deployment
 
-The following commands change the public Worker. Keep using local commands above while reviewing the pilot. In the intended Cloudflare Workers Free account, retain the existing D1 binding and workers.dev subdomain in `wrangler.jsonc`. A fresh installation can run `npx wrangler d1 create bulletin-watch` and use the returned database ID and its own workers.dev origin. Use the free tiers without enabling billing.
+The following commands change the public Worker. In the intended Cloudflare Workers Free account, retain the existing D1 binding and workers.dev subdomain in `wrangler.jsonc`. A fresh installation can run `npx wrangler d1 create bulletin-watch` and use the returned database ID and its own workers.dev origin. Use the free tiers without enabling billing.
 
 ```sh
 npx wrangler login
 npm run email:connect
 ```
 
-Enter the deployed Apps Script URL and the same secret at the terminal prompts. These become the Worker secrets `MAILAPP_URL` and `MAILAPP_SECRET`. Set `MAIL_ENABLED` in `wrangler.jsonc` to `"true"`, then run:
+Enter the deployed Apps Script URL and the same secret at the terminal prompts. These become the Worker secrets `MAILAPP_URL` and `MAILAPP_SECRET`. For a new installation, enable `MAIL_ENABLED` in `wrangler.jsonc` before deploying. To deploy code with the configured sender, run:
 
 ```sh
 npm test
