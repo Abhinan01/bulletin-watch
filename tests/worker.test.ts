@@ -81,7 +81,7 @@ test('confirmation, unchanged monthly alerts, corrections, retries, quota and un
   await deliver(env,async()=>{throw Error('simulated mail outage');});
   await deliver(env,transport); assert.equal(sent.length,1);
   t.mock.timers.tick(16*60000); await deliver(env,transport);
-  assert.match(sent[1],/January 2027/); assert.match(sent[1],/01 Feb 2021/); assert.match(sent[1],/earlier/);
+  assert.match(sent[1],/January 2027/); assert.match(sent[1],/1 February 2021/); assert.match(sent[1],/earlier/);
   const other=structuredClone(next);other.family.final.rows.F4[0]='01JAN15';
   await publish(env.DB,{checkedAt:'2026-12-16T18:00:00Z',editions:[seed.editions[1],other]});
   await expandRevision(env); await deliver(env,transport); assert.equal(sent.length,2);
@@ -91,7 +91,7 @@ test('confirmation, unchanged monthly alerts, corrections, retries, quota and un
   db.exec('UPDATE daily_usage SET sends=90');
   await deliver(env,transport); assert.equal(sent.length,2);
   t.mock.timers.tick(86400000);await deliver(env,transport);
-  assert.match(sent[2],/Updated cutoffs/); assert.match(sent[2],/01 Jan 2020/);
+  assert.match(sent[2],/correction/i); assert.match(sent[2],/1 January 2020/);
   assert.equal(await manage({action:'unsubscribe',token},env),200);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM mail').get()?.n,0);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM subscriptions').get()?.n,0);

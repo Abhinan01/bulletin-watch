@@ -57,21 +57,21 @@ export async function manage(body: Record<string,unknown>, env: Env) {
   return result.meta.changes ? 200 : 410;
 }
 
-type Transport = (env: Env, message: { email:string; subject:string; body:string; event:string }) => Promise<void>;
+type Transport = (env: Env, message: { email:string; subject:string; body:string; html:string; event:string }) => Promise<void>;
 const projectInbox: Transport = async (env, message) => {
   const url = 'https://api.agentmail.to/v0/inboxes/' + encodeURIComponent(env.MAIL_INBOX!) + '/messages/send';
   const response = await fetch(url, {
     method:'POST', signal:AbortSignal.timeout(15000),
     headers:{Authorization:'Bearer ' + env.AGENTMAIL_API_KEY, 'Content-Type':'application/json'},
-    body:JSON.stringify({to:[message.email],subject:message.subject,text:message.body,track_opens:false})
+    body:JSON.stringify({to:[message.email],subject:message.subject,text:message.body,html:message.html || undefined,track_opens:false})
   });
   if (!response.ok) throw Error('Email provider declined delivery');
 };
 export async function deliver(env: Env, send: Transport = projectInbox) {
   if (!mailReady(env)) return;
   const day = new Date().toISOString().slice(0,10);
-  const {results} = await env.DB.prepare(`SELECT m.id,m.event,m.subject,m.body,m.attempts,s.email FROM mail m JOIN subscriptions s ON s.id=m.subscriber
-    WHERE m.available<=? ORDER BY m.id LIMIT 4`).bind(Date.now()).all<{id:number;event:string;subject:string;body:string;attempts:number;email:string}>();
+  const {results} = await env.DB.prepare(`SELECT m.id,m.event,m.subject,m.body,m.html,m.attempts,s.email FROM mail m JOIN subscriptions s ON s.id=m.subscriber
+    WHERE m.available<=? ORDER BY m.id LIMIT 4`).bind(Date.now()).all<{id:number;event:string;subject:string;body:string;html:string;attempts:number;email:string}>();
   for (const job of results) {
     const lease = Date.now()+5*60000;
     const claimed = await env.DB.prepare('UPDATE mail SET available=?,attempts=attempts+1 WHERE id=? AND available<=?').bind(lease,job.id,Date.now()).run();
@@ -80,7 +80,7 @@ export async function deliver(env: Env, send: Transport = projectInbox) {
     if (!budget.meta.changes) break;
     try {
       await send(env,job);
-      await env.DB.prepare("UPDATE mail SET available=9007199254740991,body='',subject='' WHERE id=? AND available=?").bind(job.id,lease).run();
+      await env.DB.prepare("UPDATE mail SET available=9007199254740991,body='',html='',subject='' WHERE id=? AND available=?").bind(job.id,lease).run();
     } catch {
       const delay = Math.min(24*hour, 900000 * 2**Math.min(job.attempts,7));
       await env.DB.prepare('UPDATE mail SET available=? WHERE id=? AND available=?').bind(Date.now()+delay,job.id,lease).run();
