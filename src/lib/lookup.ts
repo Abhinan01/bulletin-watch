@@ -6,6 +6,7 @@ const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElem
 const select = (id: string) => el<HTMLSelectElement>(id);
 const input = (id: string) => el<HTMLInputElement>(id);
 let publication: Publication = seed;
+let emailEnabled = false;
 function preferredMonth() {
   return publication.editions.find(b => b.month === currentMonth())?.month ?? publication.editions.at(-1)!.month;
 }
@@ -57,7 +58,7 @@ function renderRow() {
   pathSource.href = path === 'adjustment' ? uscisUrl : '/guide/';
   pathSource.textContent = path === 'adjustment' ? 'USCIS filing charts ↗' : 'Reading guide';
   el<HTMLAnchorElement>('row-source').href = e.source;
-  el<HTMLButtonElement>('signup-button').disabled = !filing.value || !final.value || editionStatus(month) === 'Archived';
+  el<HTMLButtonElement>('signup-button').disabled = !emailEnabled || !filing.value || !final.value || editionStatus(month) === 'Archived';
 }
 function renderEdition() {
   const e = edition();
@@ -161,11 +162,14 @@ el('signup').addEventListener('submit', async event => {
 });
 renderEdition();
 fetch('/api/bulletins').then(async res => {
-  if (!res.ok) return;
-  const latest: Publication = await res.json();
+  if (!res.ok) throw Error('Offline');
+  const latest: Publication & { emailEnabled?: boolean } = await res.json();
+  emailEnabled = latest.emailEnabled === true;
+  el('email-availability').textContent = emailEnabled ? '' : 'Email alerts are waiting for sender setup. The bulletin lookup is available.';
+  renderRow();
   if (latest.checkedAt > publication.checkedAt && latest.editions.length) {
     const previous = month; publication = latest;
     month = latest.editions.some(e => e.month === previous) ? previous : preferredMonth();
     renderEdition();
   }
-}).catch(() => { /* The visibly dated verified snapshot remains readable offline. */ });
+}).catch(() => { el('email-availability').textContent = 'Offline lookup. Reconnect to request email alerts.'; });

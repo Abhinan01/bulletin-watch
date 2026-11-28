@@ -1,7 +1,8 @@
+import { publicationWrites } from '../src/lib/publication-update.ts';
 import seed from '../src/data/verified.json' with { type: 'json' };
 import { displayCutoff, monthName, paths, readCell, uscisUrl } from '../src/lib/bulletin.ts';
 import type { Edition, Group, Publication } from '../src/lib/bulletin.ts';
-export interface Env { DB: D1Database; ASSETS: Fetcher; GMAIL_APP_PASSWORD?: string; MAIL_FROM?: string; PUBLIC_ORIGIN?: string }
+export interface Env { DB: D1Database; ASSETS: Fetcher; AGENTMAIL_API_KEY?: string; MAIL_INBOX?: string; PUBLIC_ORIGIN?: string }
 export interface Subscriber {
   id: number; email: string; pref_group: Group; category: string; area: string;
   manual: number; path: keyof typeof paths; token: string; confirmed_at: number | null;
@@ -11,23 +12,10 @@ export async function latest(db: D1Database): Promise<Publication> {
   const payload = await db.prepare('SELECT payload FROM publication WHERE id=1').first<string>('payload');
   return payload ? JSON.parse(payload) : initial;
 }
-// One D1 batch publishes all checked charts and queues their revisions atomically.
-// Matching the previous check time prevents concurrent checks from replaying old data.
 export async function publish(db: D1Database, next: Publication) {
   const previous = await latest(db);
-  if (next.checkedAt <= previous.checkedAt) return;
-  const before = previous.checkedAt;
-  const guard = 'COALESCE((SELECT checked_at FROM publication WHERE id=1), ?) = ?';
-  const statements = [];
-  for (const e of next.editions) {
-    const old = previous.editions.find(p => p.month === e.month);
-    if (JSON.stringify(e) === JSON.stringify(old)) continue;
-    statements.push(db.prepare('INSERT INTO revisions(month,edition,previous,created) SELECT ?,?,?,? WHERE ' + guard)
-      .bind(e.month, JSON.stringify(e), old ? JSON.stringify(old) : null, Date.now(), initial.checkedAt, before));
-  }
-  statements.push(db.prepare('INSERT INTO publication(id,checked_at,payload) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET checked_at=excluded.checked_at,payload=excluded.payload WHERE publication.checked_at=?')
-    .bind(next.checkedAt,JSON.stringify(next),before));
-  await db.batch(statements);
+  const writes = publicationWrites(previous,next,initial.checkedAt);
+  if (writes.length) await db.batch(writes.map(w => db.prepare(w.sql).bind(...w.values)));
 }
 function rowDetails(e: Edition, s: Subscriber) {
   return (['filing','final'] as const).map(kind => {

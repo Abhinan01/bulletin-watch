@@ -34,7 +34,7 @@ const shortMonth = monthName(e.month, true);
 <p class="help" id="official-column">Official column · {fallbackColumn}</p><p id="path-note"></p><div class="sources"><a id="row-source" href={e.source}>Official bulletin ↗</a><a id="path-source" href="/guide/">Reading guide</a></div>
 </section>
 <section class="subscribe"><h2>Follow this row</h2><p>Get each new monthly bulletin, even when your row stays the same. We’ll also email you when its cutoffs change.</p>
-<form id="signup" method="post" action="/api/subscribe"><label for="email">Email address</label><div class="email-line"><input id="email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="254" /><button id="signup-button" type="submit">Email me when this changes</button></div></form><p id="signup-status" role="status"></p></section>
+<p class="help" id="email-availability" role="status"></p><form id="signup" method="post" action="/api/subscribe"><label for="email">Email address</label><div class="email-line"><input id="email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="254" /><button id="signup-button" type="submit" disabled>Email me when this changes</button></div></form><p id="signup-status" role="status"></p></section>
 </div><GuideNote /></div>
 <script>import '../lib/lookup';</script>
 </Publication>

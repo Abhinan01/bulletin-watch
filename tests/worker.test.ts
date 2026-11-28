@@ -53,7 +53,7 @@ function database() {
     db.exec('BEGIN');
     try { const result=items.map(i=>i.run()); db.exec('COMMIT'); return result; }
     catch(e) {db.exec('ROLLBACK');throw e;}
-  }},MAIL_FROM:'fixture@example.invalid',GMAIL_APP_PASSWORD:'development fixture only',PUBLIC_ORIGIN:'https://example.example.workers.dev'} as unknown as Env;
+  }},MAIL_INBOX:'fixture@example.invalid',AGENTMAIL_API_KEY:'development fixture only',PUBLIC_ORIGIN:'https://example.example.workers.dev'} as unknown as Env;
   return {db,env};
 }
 test('confirmation, unchanged monthly alerts, corrections, retries, quota and unsubscribe',async(t)=>{
@@ -61,7 +61,7 @@ test('confirmation, unchanged monthly alerts, corrections, retries, quota and un
   const {env,db}=database();
   const sub={month:'2026-11',email:'fixture@example.invalid',group:'family',category:'F1',area:'NP',manual:false,path:'tracking'};
   assert.equal(await subscribe({...sub,priority:'1980-04-05'},env),400);
-  assert.equal(await subscribe(sub,{...env,GMAIL_APP_PASSWORD:undefined}),503);
+  assert.equal(await subscribe(sub,{...env,AGENTMAIL_API_KEY:undefined}),503);
   assert.equal(await subscribe(sub,env),202);
   assert.equal(await subscribe(sub,env),202);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM mail').get()?.n,1);

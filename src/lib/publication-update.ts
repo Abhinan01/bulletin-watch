@@ -1,0 +1,21 @@
+import type { Publication } from './bulletin.ts';
+export interface Write { sql:string; values:(string|number|null)[] }
+// The Worker and operator importer share a compare-and-swap on the previous
+// check time. Revisions and the public snapshot are committed in one D1 batch.
+export function publicationWrites(previous:Publication, next:Publication, bundledTime:string, now=Date.now()): Write[] {
+  if (next.checkedAt <= previous.checkedAt) return [];
+  const writes: Write[] = [];
+  for (const edition of next.editions) {
+    const old = previous.editions.find(e => e.month === edition.month);
+    if (JSON.stringify(edition) === JSON.stringify(old)) continue;
+    writes.push({
+      sql: 'INSERT INTO revisions(month,edition,previous,created) SELECT ?,?,?,? WHERE COALESCE((SELECT checked_at FROM publication WHERE id=1),?)=?',
+      values:[edition.month,JSON.stringify(edition),old ? JSON.stringify(old):null,now,bundledTime,previous.checkedAt]
+    });
+  }
+  writes.push({
+    sql:'INSERT INTO publication(id,checked_at,payload) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET checked_at=excluded.checked_at,payload=excluded.payload WHERE publication.checked_at=?',
+    values:[next.checkedAt,JSON.stringify(next),previous.checkedAt]
+  });
+  return writes;
+}

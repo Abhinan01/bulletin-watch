@@ -4,7 +4,7 @@ import type { Env } from './store.ts';
 
 const hour = 3600000;
 export function mailReady(env: Env) {
-  return !!(env.GMAIL_APP_PASSWORD && env.MAIL_FROM && env.PUBLIC_ORIGIN && /^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(env.PUBLIC_ORIGIN));
+  return !!(env.AGENTMAIL_API_KEY && env.MAIL_INBOX && env.PUBLIC_ORIGIN && /^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(env.PUBLIC_ORIGIN));
 }
 export async function subscribe(body: Record<string, unknown>, env: Env) {
   const expected = ['email','month','group','category','area','manual','path'];
@@ -58,8 +58,16 @@ export async function manage(body: Record<string,unknown>, env: Env) {
 }
 
 type Transport = (env: Env, message: { email:string; subject:string; body:string; event:string }) => Promise<void>;
-const gmail: Transport = async (env, message) => (await import('./gmail.ts')).sendMail(env,message);
-export async function deliver(env: Env, send: Transport = gmail) {
+const projectInbox: Transport = async (env, message) => {
+  const url = 'https://api.agentmail.to/v0/inboxes/' + encodeURIComponent(env.MAIL_INBOX!) + '/messages/send';
+  const response = await fetch(url, {
+    method:'POST', signal:AbortSignal.timeout(15000),
+    headers:{Authorization:'Bearer ' + env.AGENTMAIL_API_KEY, 'Content-Type':'application/json'},
+    body:JSON.stringify({to:[message.email],subject:message.subject,text:message.body,track_opens:false})
+  });
+  if (!response.ok) throw Error('Email provider declined delivery');
+};
+export async function deliver(env: Env, send: Transport = projectInbox) {
   if (!mailReady(env)) return;
   const day = new Date().toISOString().slice(0,10);
   const {results} = await env.DB.prepare(`SELECT m.id,m.event,m.subject,m.body,m.attempts,s.email FROM mail m JOIN subscriptions s ON s.id=m.subscriber

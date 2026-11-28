@@ -8,7 +8,9 @@
     "build": "astro build",
     "check": "astro check && tsc -p worker/tsconfig.json",
     "test": "node --test tests/*.test.ts",
-    "deploy": "npm run check && npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy"
+    "deploy": "npm run check && npm run build && wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "bulletin:import": "node scripts/import-bulletin.ts",
+    "email:connect": "python3 scripts/connect-inbox.py"
   },
   "engines": {
     "node": ">=24.0.0"
