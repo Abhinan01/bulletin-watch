@@ -1,0 +1,40 @@
+---
+import Publication from '../layouts/Publication.astro';
+import GuideNote from '../components/GuideNote.astro';
+import seed from '../data/verified.json';
+import { categories, checkTime, currentMonth, displayCutoff, editionStatus, fallbackColumn, groups, monthName, paths, readCell } from '../lib/bulletin';
+const e = seed.editions.find(e => e.month === currentMonth()) ?? seed.editions.at(-1)!;
+const shortMonth = monthName(e.month, true);
+---
+<Publication title="Visa bulletin lookup" active="Bulletin lookup">
+<div class="edition-bar"><span class="eyebrow">Bulletin edition</span><div id="edition-switch" role="group" aria-label="Select bulletin edition">{seed.editions.map(b => <button type="button" data-month={b.month} aria-pressed={b.month === e.month}>{editionStatus(b.month)}<span class="separator"> / </span>{monthName(b.month, true)}</button>)}</div></div>
+<section class="cover" aria-labelledby="edition-title">
+<img class="engraving" src="/ellis-island.jpg" alt="" width="960" height="320" fetchpriority="high" />
+<div class="cover-copy"><div class="eyebrow"><span class="rule"></span><span id="edition-kicker">{editionStatus(e.month)} visa bulletin</span></div>
+<h1 id="edition-title">{monthName(e.month)}</h1>
+<a id="official" href={e.source}>View official bulletin <span aria-hidden="true">↗</span></a></div>
+</section>
+<div class="verification"><span><i class="verified-dot"></i> Verified source</span><span>Last successful check <time id="checked" datetime={seed.checkedAt}>{checkTime(seed.checkedAt)}</time></span></div>
+<p hidden id="stale" class="notice">Showing the last verified edition. Check the official source for newer information.</p>
+<noscript><p class="notice">Enable JavaScript to change selections and compare dates. The initial row below is from the linked official bulletin.</p></noscript>
+<div class="lookup-layout">
+<div class="lookup">
+<div class="section-title"><span class="eyebrow ink-red"><span class="rule"></span> Bulletin lookup</span><h2>Find your bulletin row</h2><p>Choose your category and chargeability to see both cutoff dates.</p></div>
+<fieldset class="field"><legend>Preference group</legend><div class="segments">{Object.entries(groups).map(([val,label]) => <label><input type="radio" name="group" value={val} checked={val==='family'}/><span>{label}</span></label>)}</div></fieldset>
+<div class="field"><label for="category">Visa category</label><select id="category" aria-describedby="category-help">{categories(e,'family').map(c => <option value={c.id}>{c.id} — {c.name}</option>)}</select>
+<p class="help" id="category-help">Family preference F1 is a green card category. F-1 student status is a separate classification.</p></div>
+<div class="field"><div class="field-heading"><label for="country" id="area-label">Country of chargeability</label><button id="area-mode" class="text-button" type="button">Choose chart column</button></div>
+<div id="country-box"><span class="search-icon" aria-hidden="true"></span><input id="country" role="combobox" aria-autocomplete="list" aria-controls="country-list" aria-expanded="false" aria-describedby="country-help mapping" autocomplete="off" spellcheck="false" value="Nepal" /><ul hidden id="country-list" role="listbox" aria-label="Countries and areas"></ul></div>
+<select id="column" hidden aria-describedby="country-help mapping"></select><p class="help" id="country-help">Usually your country of birth. Exceptions exist, including through a spouse.</p>
+<p class="mapping" id="mapping">Nepal → {fallbackColumn}</p></div>
+<div class="field"><label for="path">Processing path</label><select id="path">{Object.entries(paths).map(([val,label])=><option value={val}>{label}</option>)}</select></div>
+<div class="field"><label for="priority">Priority date <span class="optional">Optional</span></label><input type="date" id="priority" autocomplete="off" aria-describedby="private-help" /><p class="help" id="private-help">Compared privately in this browser. Emails include the category cutoffs and instructions for comparing your date.</p></div>
+<section class="row-preview" aria-labelledby="preview-title"><div class="row-heading"><h2 id="preview-title">Your bulletin row</h2><span id="preview-month">{shortMonth}</span></div>
+<p id="summary">F1 · Nepal</p><div class="date-grid" aria-live="polite">{(['filing','final'] as const).map(kind => <div><h3>{kind==='filing'?'Dates for Filing':'Final Action Dates'}</h3><strong id={kind}>{displayCutoff(readCell(e.family[kind],'F1','NP',false).value)}</strong><p class="comparison" id={kind+'-compare'}></p></div>)}</div>
+<p class="help" id="official-column">Official column · {fallbackColumn}</p><p id="path-note"></p><div class="sources"><a id="row-source" href={e.source}>Official bulletin ↗</a><a id="path-source" href="/guide/">Reading guide</a></div>
+</section>
+<section class="subscribe"><h2>Follow this row</h2><p>Get each new monthly bulletin, even when your row stays the same. We’ll also email you when its cutoffs change.</p>
+<form id="signup" method="post" action="/api/subscribe"><label for="email">Email address</label><div class="email-line"><input id="email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="254" /><button id="signup-button" type="submit">Email me when this changes</button></div></form><p id="signup-status" role="status"></p></section>
+</div><GuideNote /></div>
+<script>import '../lib/lookup';</script>
+</Publication>

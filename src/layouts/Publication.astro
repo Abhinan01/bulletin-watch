@@ -1,0 +1,18 @@
+---
+import '../styles/publication.css';
+interface Props { title: string; active?: string }
+const { title, active } = Astro.props;
+const nav = [['/', 'Bulletin lookup'], ['/guide/', 'Reading guide'], ['/sources/', 'Sources']];
+---
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#632638" /><meta name="description" content="Look up U.S. immigrant Visa Bulletin cutoffs, compare a priority date privately, and follow a bulletin row by email." />
+<title>{title} · Bulletin Watch</title><link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+</head><body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="mast"><div class="shell mast-inner"><a class="brand" href="/"><span class="paper-mark" aria-hidden="true"><i></i></span>Bulletin Watch</a>
+<nav aria-label="Main navigation">{nav.map(([url, name]) => <a href={url} aria-current={active === name ? 'page' : undefined}>{name}</a>)}</nav></div></header>
+<main class="shell" id="main"><slot /></main>
+<footer class="shell"><span class="footer-brand">Bulletin Watch</span><span>An independent Visa Bulletin reference</span><a href="/sources/#privacy">Privacy &amp; sources</a></footer>
+</body></html>
