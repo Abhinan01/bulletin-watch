@@ -1,34 +1,83 @@
 # Bulletin Watch
 
-An independent U.S. immigrant Visa Bulletin reference built with Astro, TypeScript, a Cloudflare Worker and D1. The public workers.dev site uses a dedicated Google Apps Script MailApp sender. Local development uses its own D1 database and sends email only when local relay credentials are supplied.
-
-[Public site](https://bulletin-watch.bulletin-watch.workers.dev) · [State Department index](https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html) · [USCIS filing charts](https://www.uscis.gov/visabulletininfo)
+An independent Visa Bulletin pilot built with Astro, TypeScript, Cloudflare Workers and D1. Public hosting, the schedule, agency network checks and outgoing email are disabled by default. Use local fixtures to test the app.
 
 ## Run locally
 
-Install Node 24 and use the repository’s Wrangler configuration.
+Install [Node.js 24](https://nodejs.org/) and open a terminal in this project.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the local URL printed by Wrangler. This command builds Astro and applies local D1 migrations. Rebuild after editing Astro files. The bundled State Department snapshot covers November and December 2026 and retains its original verification time. USCIS choices appear only when verified for the selected group and month.
+Open the localhost address printed by Wrangler. This builds Astro and migrates a local D1 database. Run `npm run build` after editing Astro files. The lookup includes the bundled, previously verified bulletin. Its time stays tied to that check.
+
+In another terminal, run the test mailbox, type checks and example email.
 
 ```sh
-npm run check
 npm test
+npm run check
 npm run email:preview
 open previews/eb2-nepal.html
 ```
 
-The example uses July 2030, EB-2, Nepal and adjustment of status. Both the HTML and the companion text file are clearly labeled and live outside the deployed assets. Tests use an isolated database and simulated mail services. They send no real email.
+The tests use fixture bulletins, an isolated database and a simulated inbox and MailApp. They deliver no real messages. [Test results and screenshots](previews/pilot-verification.md) are in `previews/`.
 
-## One-minute checker
+## Before opening the public pilot
 
-Deploying this configuration installs the single `* * * * *` Cron Trigger. Each tick checks the official sources independently, honoring robots rules, validators, backoff and Retry-After. Unclear or blocked sources keep their last verified data and time. The first successful poll establishes a baseline. Later verified publications create monthly alerts, relevant row corrections and adjustment-of-status chart updates. Queued mail can continue going out on an unchanged or failed source check. Subscribers’ country choices are resolved against each edition’s columns.
+- [ ] Enter your real operator name and a monitored contact address. Decide who handles privacy requests and deletion while the site is paused. Verify the published notice. Determine whether the intended audience or message classification requires a postal address or other disclosures. [Launch policy review](LAUNCH.md)
+- [ ] Confirm access to both official sources from the deployment environment and verify the current edition. Keep automated access off for blocked or unresolved sources. The manual import workflow below is available. [Launch policy review](LAUNCH.md#agency-data-and-access)
+- [ ] Confirm Workers and D1 are on **Free**, and use the existing dedicated Gmail account with Apps Script MailApp. Confirm that the account permits this use, check its quota and choose a small initial audience. Google currently lists 100 recipients per day for consumer accounts and per-use limits can be lower. [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) · [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) · [MailApp quotas](https://developers.google.com/apps-script/guides/services/quotas)
+- [ ] Decide how to assist existing subscribers. The migration keeps confirmed preferences, removes legacy raw tokens, and invalidates old links. A confirmed subscriber can request a fresh link at **Manage email alerts**. Recovery opens one active selection and offers deletion of all subscriptions for the verified address.
 
-Automated access to official pages can return HTTP 403. For an operator-assisted check, save the official index and the monthly HTML files it links to. Optionally save the USCIS page containing the decisions. Supply the actual time you checked the pages, including zone. Omit optional files when unavailable. The importer defaults to local D1. Add `--remote` only when publishing an official check to production.
+## Configure the dedicated sender
+
+For the existing sender, keep the same Apps Script deployment and secrets. To set up a new sender:
+
+1. Sign in to [Apps Script](https://script.google.com/home) with the dedicated Gmail account, create a project, and paste [Code.gs](apps-script/Code.gs).
+2. Run `openssl rand -hex 32 | pbcopy` on macOS to copy a random secret. Save it in your password manager and under **Project Settings → Script properties** as `MAILAPP_SECRET`.
+3. Choose **Deploy → New deployment → Web app**. Set **Execute as** to **Me**, set access to **Anyone**, and authorize MailApp. The script verifies signed requests. For updates to existing code, choose **Deploy → Manage deployments → Edit → New version** to preserve the `/exec` URL. [Google deployment guide](https://developers.google.com/apps-script/guides/web)
+4. Run the setup below. Enter the `/exec` URL and secret at the prompts. This saves an ignored private upload file locally. The deploy command uploads both as Worker secrets. Delete the local upload file after a successful deploy if you have saved the secret securely elsewhere.
+
+```sh
+npm run email:connect
+```
+
+## Enable public hosting explicitly
+
+Only run these commands after the operator approves launch.
+
+```sh
+npx wrangler login
+cp wrangler.jsonc .pilot.wrangler.jsonc
+```
+
+Edit the ignored `.pilot.wrangler.jsonc` in a text editor:
+
+- Set `OPERATOR_NAME` and `OPERATOR_EMAIL` in `vars`. These are published on the privacy page.
+- Set `workers_dev` to `true` and `PUBLIC_ENABLED` to `"true"`. Keep `preview_urls` false.
+- Set `triggers.crons` to `["* * * * *"]`. Set each of `CHECK_STATE` and `CHECK_USCIS` to `"true"` only after confirming that source’s access rules and reachability. Set `MAIL_ENABLED` to `"true"` only after approving live mail.
+- For a new Cloudflare account, create its database with `npx wrangler d1 create bulletin-watch` and copy its ID into `d1_databases`. Set `PUBLIC_ORIGIN` to that account’s actual HTTPS workers.dev URL. For the existing account, use the binding already in the template.
+
+```sh
+npm run deploy
+```
+
+Deployment validates the public flags and operator details, builds Astro, applies D1 migrations and publishes. Check the public **Sources & privacy** page and verify the operator contact before inviting readers.
+
+## Operate the pilot
+
+**Verify the one-minute schedule.** In Cloudflare, open **Workers & Pages → bulletin-watch → Settings → Triggers** and check for `* * * * *`. Deployment output also prints the schedule. The trigger uses UTC. With agency checks enabled, wait a few minutes and check these records. [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+
+```sh
+npx wrangler d1 execute DB --config .pilot.wrangler.jsonc --remote \
+  --command "SELECT datetime(attempted_at / 1000, 'unixepoch') AS attempted_utc, outcome FROM source_check"
+npx wrangler d1 execute DB --config .pilot.wrangler.jsonc --remote \
+  --command "SELECT origin, datetime(until_ms / 1000, 'unixepoch') AS retry_utc FROM host_backoff"
+```
+
+**Inspect failed checks.** Compare the attempted timestamp above with the last verified time on the site. Check the host backoff before retrying. An unavailable source preserves its last verified facts. If permitted, save the official index and linked bulletin HTML in a browser and import the pages using the actual check time, including its time zone. Omit the upcoming file when the official index lists none. The USCIS file is optional. The command defaults to local D1. For a separately approved production import, add `--remote --config .pilot.wrangler.jsonc` after confirming the target binding. [State Department index](https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html) · [USCIS chart choices](https://www.uscis.gov/visabulletininfo)
 
 ```sh
 npm run bulletin:import -- --index /path/to/index.html \
@@ -36,39 +85,10 @@ npm run bulletin:import -- --index /path/to/index.html \
   --uscis /path/to/uscis.html --checked-at "$CHECKED_AT"
 ```
 
-## Set up the dedicated MailApp sender
+**Pause all outgoing email.** Set `MAIL_ENABLED` to `"false"` in `.pilot.wrangler.jsonc` and run `npm run deploy`. That pauses confirmations, management messages and alerts while keeping lookup and valid unsubscribe links available. A message already in flight may finish. MailApp exhaustion queues work for retry and reserves its last ten available slots for confirmation and management messages. Ambiguous send outcomes stay held.
 
-1. Sign into the dedicated Google account you want subscribers to see as the sender. Create a project in [Google Apps Script](https://script.google.com/home) and paste [Code.gs](apps-script/Code.gs) into its editor.
-2. Generate a random secret in a password manager. On macOS, `openssl rand -hex 32 | pbcopy` copies one without printing it. In Apps Script **Project Settings → Script properties**, set `MAILAPP_SECRET` to that value.
-3. Choose **Deploy → New deployment → Web app**. Execute as the dedicated owner, allow access by **Anyone**, and authorize MailApp for that account. Copy the deployed URL ending in `/exec`. The script authenticates the Worker’s signed POST before any send. For script changes, publish a new version under **Manage deployments**.
-4. For a private local integration test, set `MAILAPP_URL` and `MAILAPP_SECRET` in the ignored `.dev.vars` file, together with `MAIL_ENABLED="true"` and `PUBLIC_ORIGIN="https://bulletin-watch.bulletin-watch.workers.dev"`. Use an inbox you control. Links target the configured public origin. Local automated tests exercise confirmation and management against local D1 without contacting Google.
-
-### Public deployment
-
-The following commands change the public Worker. In the intended Cloudflare Workers Free account, retain the existing D1 binding and workers.dev subdomain in `wrangler.jsonc`. A fresh installation can run `npx wrangler d1 create bulletin-watch` and use the returned database ID and its own workers.dev origin. Use the free tiers without enabling billing.
+**Pause public access and the schedule.** Use the checked-in disabled configuration to remove both triggers. It points to the existing Bulletin Watch account and Worker. For a new account use an equivalent paused copy of its own config. Public links are unavailable while paused. The operator should handle urgent removal requests and review cleanup during a long pause.
 
 ```sh
-npx wrangler login
-npm run email:connect
+npx wrangler triggers deploy --show-diff
 ```
-
-Enter the deployed Apps Script URL and the same secret at the terminal prompts. These become the Worker secrets `MAILAPP_URL` and `MAILAPP_SECRET`. For a new installation, enable `MAIL_ENABLED` in `wrangler.jsonc` before deploying. To deploy code with the configured sender, run:
-
-```sh
-npm test
-npm run deploy
-```
-
-Deployment checks types, builds static assets, applies remote migrations, then publishes the Worker and its minute trigger. To pause sends, change `MAIL_ENABLED` to `"false"` and run `npm run deploy` again. This also pauses new signups. Existing subscriptions and queued alerts persist, and polling continues. The pilot reserves the last ten available daily recipients for confirmations and retries after quota returns. An ambiguous MailApp result or interrupted dispatch is held without an automatic resend. The Worker clears its payload and records the uncertain outcome for up to 30 days. To see the count without reading subscribers, run the command below. A subscriber can request a new confirmation from the form if their first does not arrive. Free plan limits can delay delivery.
-
-```sh
-npx wrangler d1 execute DB --remote --command "SELECT COUNT(*) FROM mail WHERE delivery_uncertain_at IS NOT NULL"
-```
-
-For an existing MailApp deployment, update **Deploy → Manage deployments → Edit → New version** after saving the updated `Code.gs`. This keeps the `/exec` URL. The Worker also holds ambiguous outcomes when connected to the earlier relay.
-
-## Privacy and launch review
-
-Priority dates stay in page memory. Email requires double opt-in. Private links support preference changes, unsubscribe and deletion. The [privacy notice](src/pages/sources.astro) covers Cloudflare, Google, AgentMail, retention and the operator inbox. Before public cutover, verify that contact is monitored and the dedicated Google account permits external web apps and MailApp sending. Review consent, notice, sender identification and any required postal address for the launch audience and the classification of the messages. A branded display name accompanies the dedicated Google sender address.
-
-[Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas) · [MailApp](https://developers.google.com/apps-script/reference/mail/mail-app) · [Workers Free](https://developers.cloudflare.com/workers/platform/pricing/) · [D1 Free](https://developers.cloudflare.com/d1/platform/pricing/) · [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/) · [FTC email guidance](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business)

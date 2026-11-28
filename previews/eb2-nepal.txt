@@ -29,3 +29,5 @@ Official State Department Visa Bulletin: https://travel.state.gov/content/travel
 Official USCIS filing charts: https://www.uscis.gov/visabulletininfo
 Manage preferences: https://example.invalid/manage/#preferences/local-example
 Unsubscribe: https://example.invalid/manage/#unsubscribe/local-example
+
+Management links expire in 90 days. To request a new link, open Manage email alerts on Bulletin Watch.
