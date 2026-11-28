@@ -10,7 +10,8 @@ import { indexUrl, uscisUrl } from '../lib/bulletin';
   <p><a href={indexUrl}>State Department Visa Bulletin ↗</a> · <a href={uscisUrl}>USCIS filing charts ↗</a></p>
 
   <h2 id="privacy">What we collect</h2>
-  <p>For email alerts, we keep your email address, selected chart preferences, signup and confirmation timestamps, the consent notice version, and the delivery information needed to send and manage your alerts. We store hashes of private email links. We use a keyed digest of your address to limit repeat requests.</p>
+  <p>The lookup runs in your browser. Checking the terms box for a lookup creates no subscription or consent record on our server.</p>
+  <p>When you sign up for email alerts, we keep your email address, selected chart preferences, signup and confirmation timestamps, and the information needed to deliver and manage your alerts. The signup record includes the alert consent notice version and the version of the <a href="/terms/">Terms of Service</a> you accepted. We store hashes of private email links and use a keyed digest of your address to limit repeat requests.</p>
   <p>Your priority date stays in page memory until you reload. A manual light or dark preference is saved on this device. We use no marketing emails, tracking pixels, ads, or third-party analytics.</p>
 
   <h2>Who processes it</h2>
@@ -23,13 +24,13 @@ import { indexUrl, uscisUrl } from '../lib/bulletin';
   <p><a href="/manage/">Manage or delete email subscriptions</a> · <a href="https://developers.cloudflare.com/d1/reference/time-travel/">Cloudflare D1 recovery history</a></p>
 
   <h2>Operator contact</h2>
-  <p id="operator-contact">The operator contact will be published before the pilot opens.</p>
+  <p id="operator-contact"><a href="/api/operator">View the operator’s contact details</a></p>
 </article>
 </Publication>
 <script>
   const contact=document.querySelector<HTMLElement>('#operator-contact')!;
   fetch('/api/operator').then(response=>response.ok?response.json():null).then(operator=>{
-    if(!operator?.name || !operator?.email) return;
+    if(!operator?.name || !operator?.email) throw new Error('Operator contact unavailable');
     const email=document.createElement('a');
     email.href='mailto:'+operator.email;
     email.textContent=operator.email;

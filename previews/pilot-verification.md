@@ -1,6 +1,6 @@
 # Pilot verification
 
-Pre-launch check on November 27, 2026 with Node 24, Wrangler 4.169.0 and Chrome. The public workers.dev route and minute trigger were paused before tests. Deploying the updated Worker and migrating production subscriptions require operator approval.
+The November 27, 2026 pre-launch check used Node 24, Wrangler 4.169.0 and Chrome. The public workers.dev route and minute trigger were paused for that check. A later review tested the updated lookup locally and refreshed the screenshots below.
 
 | Check | Result |
 | --- | --- |
@@ -14,7 +14,13 @@ Pre-launch check on November 27, 2026 with Node 24, Wrangler 4.169.0 and Chrome.
 | Email preview | Rendered at 375px with images disabled. The markup contained both chart dates, the verified sample USCIS cutoff, source links, and management links. |
 | Public pause | Cloudflare reported no public route or cron changes remaining to apply, and the public URL returned HTTP 404. |
 
-The automated suite uses a test inbox in memory, an isolated database and a simulated Google relay. Browser requests stayed local. No live emails were sent. Production D1 remained on the previous schema during this pre-launch test. Agency automation remains off pending the [access review](../LAUNCH.md#agency-data-and-access).
+The automated suite uses a test inbox in memory, an isolated database and a simulated Google relay. Browser requests stayed local. The pre-launch test used the previous production schema and sent no live emails. See the [agency access review](../LAUNCH.md#agency-data-and-access) for source-specific settings.
+
+## Lookup and consent review
+
+The updated form opens with an unchecked agreement and no cutoff values. Chrome tests exercised lookup first and email signup first, including Enter in the email field. Both actions focused the required checkbox when unchecked. Looking up a row required no email address. Editing a selection or clearing the agreement hid the previous result. Reading the terms in a separate tab preserved the form.
+
+Desktop, 375px mobile and actual Chrome 200% zoom passed reflow checks. The keyboard test verified that Enter preserved the selected country and that a successful lookup moved focus to the results heading. The signup request contained the accepted terms version. The priority date stayed out of requests and browser storage. The Worker rejected missing or stale acceptance without creating a subscription or queuing email.
 
 ## Screenshots
 

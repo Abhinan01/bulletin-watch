@@ -1,94 +1,207 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
+import seed from '../src/data/verified.json' with { type: 'json' };
+import { TERMS_VERSION } from '../src/lib/terms.ts';
 
-const origin=process.env.PILOT_TEST_ORIGIN ?? 'http://localhost:8787';
-assert(['localhost','127.0.0.1','[::1]'].includes(new URL(origin).hostname),'Use a local Worker for this test.');
-const executablePath=process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const browser=await chromium.launch({executablePath});
-const output='previews/pilot';
-mkdirSync(output,{recursive:true});
+const origin = new URL(process.env.PILOT_TEST_ORIGIN ?? 'http://localhost:8787').origin;
+assert(['localhost', '127.0.0.1', '[::1]'].includes(new URL(origin).hostname), 'Use a local Worker for this test.');
+const executablePath = process.env.CHROME_PATH ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const browser = await chromium.launch({ executablePath });
+const output = 'previews/pilot';
+const privateDate = '1987-02-17';
+const unexpected = [];
+mkdirSync(output, { recursive: true });
 
-async function reflows(page) {
-  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Content exceeds the viewport');
+async function checkReflow(page) {
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Content exceeds the viewport');
 }
 
-async function tabTo(page,id) {
-  for(let count=0;count<30;count++){
+async function settleScreenshot(page, targetId) {
+  await page.evaluate(async id => {
+    await document.fonts.ready;
+    if (id) document.getElementById(id).scrollIntoView({ block: 'center', behavior: 'instant' });
+    else scrollTo({ top: 0, behavior: 'instant' });
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }, targetId);
+}
+
+async function hasFocus(locator) {
+  return locator.evaluate(element => element === document.activeElement);
+}
+
+async function tabTo(page, id) {
+  const target = page.locator('#' + id);
+  for (let count = 0; count < 45; count++) {
+    if (await hasFocus(target)) return;
     await page.keyboard.press('Tab');
-    if(await page.evaluate(()=>document.activeElement?.id)===id) return;
   }
-  assert.fail('Tab navigation did not reach #'+id);
+  assert.fail('Tab navigation did not reach #' + id);
+}
+
+async function open(page) {
+  page.on('pageerror', error => unexpected.push(error.message));
+  await page.route('**/*', async route => {
+    const url = route.request().url();
+    if (new URL(url).origin !== origin || url.includes(privateDate) || route.request().postData()?.includes(privateDate)) {
+      unexpected.push('External request or priority date in a request');
+      return route.abort();
+    }
+    return route.fallback();
+  });
+  await page.goto(origin, { waitUntil: 'networkidle' });
 }
 
 try {
-  const desktop=await browser.newPage({viewport:{width:1280,height:980},colorScheme:'light'});
-  const unexpected=[];
-  desktop.on('request',request=>{if(new URL(request.url()).origin!==origin) unexpected.push(request.url());});
-  await desktop.goto(origin,{waitUntil:'networkidle'});
-  await reflows(desktop);
-  await desktop.screenshot({path:output+'/desktop.png'});
+  const noScript = await browser.newPage({ javaScriptEnabled: false });
+  await open(noScript);
+  assert(await noScript.locator('#row-preview').isHidden(), 'The page revealed a row before JavaScript loaded');
+  assert((await noScript.locator('noscript').allTextContents()).some(text => /JavaScript/i.test(text)));
+  await noScript.close();
+
+  const desktop = await browser.newPage({ viewport: { width: 1280, height: 980 }, colorScheme: 'light' });
+  await open(desktop);
+  await checkReflow(desktop);
+  assert.equal(await desktop.locator('#terms').isChecked(), false);
+  assert(await desktop.locator('#row-preview').isHidden());
+  await desktop.screenshot({ path: output + '/desktop.png', fullPage: true });
+
   await desktop.keyboard.press('Tab');
-  assert.equal(await desktop.evaluate(()=>document.activeElement?.textContent),'Skip to content');
-  await tabTo(desktop,'country');
+  assert.equal(await desktop.evaluate(() => document.activeElement?.textContent), 'Skip to content');
+  await tabTo(desktop, 'country');
+  await desktop.keyboard.press('Enter');
+  assert.equal(await desktop.locator('#country').inputValue(), 'Nepal', 'Enter replaced the selected country');
+  assert(await desktop.locator('#row-preview').isHidden());
   await desktop.keyboard.press('ControlOrMeta+A');
   await desktop.keyboard.type('India');
   await desktop.keyboard.press('ArrowDown');
   await desktop.keyboard.press('Enter');
-  assert.match(await desktop.locator('#mapping').innerText(),/India.*INDIA/i);
-  await tabTo(desktop,'priority');
-  await desktop.locator('#priority').fill('1987-02-17');
-  await desktop.emulateMedia({colorScheme:'dark'});
-  assert.equal(await desktop.locator('html').evaluate(root=>getComputedStyle(root).backgroundColor),'rgb(24, 24, 24)');
-  assert.deepEqual(unexpected,[]);
+  assert.match(await desktop.locator('#mapping').innerText(), /India.*India/i);
+  assert(await desktop.locator('#row-preview').isHidden(), 'Choosing a country revealed a row');
+  await tabTo(desktop, 'lookup-button');
+  await desktop.keyboard.press('Enter');
+  assert(await hasFocus(desktop.locator('#terms')), 'Lookup did not identify the required checkbox');
+  assert(await desktop.locator('#row-preview').isHidden());
+  await desktop.keyboard.press('Space');
+  await tabTo(desktop, 'lookup-button');
+  await desktop.keyboard.press('Enter');
+  await desktop.locator('#row-preview').waitFor();
+  assert(await hasFocus(desktop.locator('#preview-title')));
+  assert.match(await desktop.locator('#summary').innerText(), /India/i);
+  for (const chart of ['filing', 'final']) assert((await desktop.locator('#' + chart).innerText()).trim());
 
-  // Exercise the browser's payload with a capture-only API. No real delivery can occur.
-  await desktop.route('**/api/bulletins',async route=>{
-    const response=await route.fetch();
-    await route.fulfill({json:{...await response.json(),emailEnabled:true}});
+  for (const change of [
+    () => desktop.locator('#category').selectOption('F2A'),
+    () => desktop.locator('#path').selectOption('adjustment'),
+    () => desktop.locator('#priority').fill(privateDate),
+    () => desktop.getByRole('radio', { name: 'Employment-based' }).check(),
+    () => desktop.locator('#area-mode').click(),
+    () => desktop.locator('#column').selectOption({ index: 1 }),
+    () => desktop.locator('#edition-switch button[aria-pressed="false"]').first().click(),
+  ]) {
+    await change();
+    assert(await desktop.locator('#row-preview').isHidden(), 'A stale result remained after a changed selection');
+    await desktop.locator('#lookup-button').click();
+    await desktop.locator('#row-preview').waitFor();
+  }
+  await desktop.locator('#terms').uncheck();
+  assert(await desktop.locator('#row-preview').isHidden(), 'Withdrawing agreement left the result visible');
+  await desktop.emulateMedia({ colorScheme: 'dark' });
+  assert.equal(await desktop.locator('html').evaluate(root => getComputedStyle(root).backgroundColor), 'rgb(24, 24, 24)');
+
+  // Accept test signup requests locally; no address or message is forwarded to the Worker or relay.
+  const signup = await browser.newPage();
+  const submitted = [];
+  await signup.clock.setFixedTime(new Date(seed.checkedAt));
+  await signup.route('**/api/bulletins', route => route.fulfill({ json: { ...seed, emailEnabled: true } }));
+  await signup.route('**/api/subscribe', async route => {
+    submitted.push(route.request().postDataJSON());
+    await route.fulfill({ status: 202, json: {} });
   });
-  let submitted;
-  await desktop.route('**/api/subscribe',async route=>{
-    submitted=route.request().postDataJSON();
-    await route.fulfill({status:202,json:{}});
-  });
-  await desktop.reload({waitUntil:'networkidle'});
-  await desktop.locator('#priority').fill('1987-02-17');
-  await desktop.locator('#email').fill('browser@example.invalid');
-  await desktop.locator('#email').press('Enter');
-  await desktop.getByText(/If this request can be processed/).waitFor();
-  assert.deepEqual(Object.keys(submitted).sort(),['area','category','email','group','manual','month','path']);
-  assert(!JSON.stringify(submitted).includes('1987-02-17'));
+  await open(signup);
+  await signup.locator('#priority').fill(privateDate);
+  await signup.locator('#email').fill('browser@example.invalid');
+  await signup.locator('#email').press('Enter');
+  assert(await hasFocus(signup.locator('#terms')), 'Signup did not identify the required checkbox');
+  assert.equal(submitted.length, 0);
+  assert(await signup.locator('#row-preview').isHidden());
+  await signup.locator('#terms').check();
+  await signup.locator('#email').press('Enter');
+  await signup.getByText(/If this request can be processed/).waitFor();
+  assert.equal(submitted.length, 1);
+  assert.deepEqual(Object.keys(submitted[0]).sort(), ['acceptedTermsVersion', 'area', 'category', 'email', 'group', 'manual', 'month', 'path']);
+  assert.equal(submitted[0].acceptedTermsVersion, TERMS_VERSION);
+  assert.equal(submitted[0].area, 'NP');
+  assert.equal(submitted[0].category, 'F1');
+  assert.equal(submitted[0].email, 'browser@example.invalid');
+  assert(await signup.locator('#row-preview').isHidden(), 'Email signup triggered an unrequested lookup');
+  await signup.locator('#email').fill('incomplete');
+  await signup.locator('#lookup-button').click();
+  await signup.locator('#row-preview').waitFor();
+  assert.equal(submitted.length, 1, 'Looking up a row submitted another signup');
+  assert(!JSON.stringify(submitted).includes(privateDate));
+  assert(!await signup.evaluate(date => JSON.stringify([localStorage, sessionStorage]).includes(date), privateDate));
 
-  const mobile=await browser.newPage({viewport:{width:375,height:850},isMobile:true,hasTouch:true,colorScheme:'light'});
-  await mobile.goto(origin,{waitUntil:'networkidle'});
-  await reflows(mobile);
-  await mobile.screenshot({path:output+'/mobile.png',fullPage:true});
+  const offline = await browser.newPage();
+  await offline.route('**/api/bulletins', route => route.abort());
+  await open(offline);
+  assert(await offline.locator('#signup-button').isDisabled());
+  assert(await offline.locator('#row-preview').isHidden());
+  await offline.locator('#terms').check();
+  await offline.locator('#lookup-button').click();
+  await offline.locator('#row-preview').waitFor();
+  await offline.close();
 
-  const zoomProfile=mkdtempSync(join(tmpdir(),'bulletin-watch-zoom-'));
-  const zoomContext=await chromium.launchPersistentContext(zoomProfile,{executablePath,viewport:{width:1280,height:970},colorScheme:'light'});
+  const mobile = await browser.newPage({ viewport: { width: 375, height: 850 }, isMobile: true, hasTouch: true, colorScheme: 'light' });
+  await open(mobile);
+  const termsLink = mobile.locator('#lookup-form a[href="/terms/"]');
+  assert(await termsLink.isVisible());
+  const [termsPage] = await Promise.all([mobile.waitForEvent('popup'), termsLink.tap()]);
+  await termsPage.getByRole('heading', { name: 'Terms of Service', level: 1 }).waitFor();
+  await termsPage.close();
+  assert.equal(await mobile.locator('#terms').isChecked(), false, 'Reading the terms checked the box');
+  await mobile.locator('#terms').check();
+  await mobile.locator('#lookup-button').tap();
+  await mobile.locator('#row-preview').waitFor();
+  await checkReflow(mobile);
+  await settleScreenshot(mobile);
+  await mobile.screenshot({ path: output + '/mobile.png', fullPage: true });
+
+  const zoomProfile = mkdtempSync(join(tmpdir(), 'bulletin-watch-zoom-'));
+  const zoomContext = await chromium.launchPersistentContext(zoomProfile, { executablePath, viewport: { width: 1280, height: 970 }, colorScheme: 'light' });
   try {
-    const zoom=zoomContext.pages()[0];
+    const zoom = zoomContext.pages()[0];
     await zoom.goto('chrome://settings/appearance');
-    await zoom.evaluate(()=>chrome.settingsPrivate.setDefaultZoom(2));
-    for(const route of ['/','/guide/','/sources/','/manage/']){
-      await zoom.goto(origin+route,{waitUntil:'networkidle'});
-      assert.equal(await zoom.evaluate(()=>innerWidth),640,'Chrome 200% zoom should halve the CSS viewport');
-      await reflows(zoom);
-      if(route==='/'){
-        await tabTo(zoom,'country');
-        assert(await zoom.locator('#country').evaluate(element=>element.matches(':focus-visible')));
-        await zoom.screenshot({path:output+'/keyboard-200.png'});
+    await zoom.evaluate(() => chrome.settingsPrivate.setDefaultZoom(2));
+    for (const path of ['/', '/guide/', '/sources/', '/terms/', '/manage/']) {
+      const response = await zoom.goto(origin + path, { waitUntil: 'networkidle' });
+      assert.equal(response.status(), 200, 'Unavailable page ' + path);
+      assert.equal(await zoom.evaluate(() => innerWidth), 640, 'Chrome 200% zoom should halve the CSS viewport');
+      await checkReflow(zoom);
+      if (path === '/') {
+        await tabTo(zoom, 'terms');
+        assert(await zoom.locator('#terms').evaluate(element => element.matches(':focus-visible')));
+        await settleScreenshot(zoom, 'terms');
+        // Capture the composited viewport at native scale, including Chrome's actual page zoom.
+        const cdp = await zoomContext.newCDPSession(zoom);
+        try {
+          const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
+          writeFileSync(output + '/keyboard-200.png', Buffer.from(data, 'base64'));
+        } finally {
+          await cdp.detach();
+        }
       }
+      if (path === '/terms/') assert(await zoom.getByRole('heading', { level: 1, name: /terms of service/i }).isVisible());
     }
-    assert(await zoom.getByRole('button',{name:'Email me a management link'}).isVisible());
+    assert(await zoom.getByRole('button', { name: 'Email me a management link' }).isVisible());
   } finally {
     await zoomContext.close();
-    rmSync(zoomProfile,{recursive:true,force:true});
+    rmSync(zoomProfile, { recursive: true, force: true });
   }
-  console.log('Desktop, 375px mobile, keyboard-only lookup, actual Chrome 200% zoom, dark appearance, private signup payload and recovery controls passed.');
+  assert.deepEqual(unexpected, []);
+  console.log('Passed explicit lookup and signup-first consent, editing and withdrawing consent, keyboard-only lookup, 375px mobile, 200% zoom, dark appearance, local priority-date privacy and recovery controls.');
 } finally {
   await browser.close();
 }

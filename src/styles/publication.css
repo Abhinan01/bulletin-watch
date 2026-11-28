@@ -57,6 +57,7 @@ button,input,select { font: inherit }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px }
 .skip { position: fixed; top: -7rem; left: 1rem; padding: .7rem; background: var(--field); z-index: 9 }
 .skip:focus { top: 1rem }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 .shell { width: min(72rem,calc(100% - clamp(2rem,9vw,10rem))); margin-inline: auto }
 .mast { border-top: 4px solid var(--wine); border-bottom: 1px solid var(--rule) }
 .mast-inner, .brand, nav, .edition-bar, #edition-switch, .verification, .row-heading, .field-heading, .sources, footer, .eyebrow { display: flex; align-items: center }
@@ -97,7 +98,7 @@ h2,h3 { font-family: var(--serif); font-weight: normal }
 .field { margin: 0 0 1.15rem; min-width: 0; padding: 0; border: none }
 label,legend { display: block; font: 620 .94rem/1.4 var(--sans); margin-bottom: .4rem; }
 legend { padding: 0 }
-select, input:not([type=radio]) { width: 100%; max-width: 100%; min-width: 0; min-height: 2.8rem; border: 1px solid var(--field-edge); border-radius: 3px; padding: .55rem .8rem; background-color: var(--field); color: var(--ink); font-size: 1rem; }
+select, input:not([type=radio],[type=checkbox]) { width: 100%; max-width: 100%; min-width: 0; min-height: 2.8rem; border: 1px solid var(--field-edge); border-radius: 3px; padding: .55rem .8rem; background-color: var(--field); color: var(--ink); font-size: 1rem; }
 select { appearance: auto; padding-inline-end: .5rem; }
 input::placeholder { color: var(--muted); opacity: 1 }
 .segments { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .65rem }
@@ -127,6 +128,12 @@ input[type=radio] { accent-color: var(--wine); width: 1.05rem; height: 1.05rem; 
 .symbols b { font-family: var(--serif); color: var(--wine); font-size: 1.12rem; width: .9rem }
 .symbols strong { color: var(--ink); font-weight: 570 }
 .reference a,.sources a,.prose a { font-size: .9rem; font-weight: 520 }
+.lookup-actions { border-top: 1px solid var(--rule); padding-top: .8rem }
+.terms-line { display: flex; align-items: baseline; gap: .65rem; margin-bottom: .7rem; }
+.terms-line input { align-self: flex-start; margin: .42rem 0 0; accent-color: var(--wine); width: 1.15rem; height: 1.15rem; flex: none; cursor: pointer }
+.terms-line label { display: inline-block; margin: 0; padding-block: .25rem; cursor: pointer }
+.terms-line a { display: inline-block; font-size: .9rem }
+#lookup-status:empty,.subscribe #email-availability:empty { display: none }
 .row-preview { border: 1px solid var(--rule); border-top: 3px solid var(--wine); padding: 1.1rem 1.3rem; margin-top: 1.65rem; background: var(--row-paper) }
 .row-heading h2,.subscribe h2 { font-size: 1.8rem; letter-spacing: -.04em; }
 .row-heading span { font-size: .83rem; font-weight: 600; color: var(--wine) }

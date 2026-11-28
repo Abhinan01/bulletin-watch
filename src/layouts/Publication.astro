@@ -43,5 +43,5 @@ const nav = [['/', 'Bulletin lookup'], ['/guide/', 'Reading guide'], ['/sources/
   });
 </script>
 <main class="shell" id="main"><slot /></main>
-<footer class="shell"><span class="footer-brand">Bulletin Watch</span><span>An independent Visa Bulletin reference</span><a href="/manage/">Manage email alerts</a><a href="/sources/#privacy">Privacy &amp; sources</a></footer>
+<footer class="shell"><span class="footer-brand">Bulletin Watch</span><span>An independent Visa Bulletin reference</span><a href="/manage/">Manage email alerts</a><a href="/sources/#privacy">Privacy &amp; sources</a><a href="/terms/" aria-current={Astro.url.pathname === '/terms/' ? 'page' : undefined}>Terms of Service</a></footer>
 </body></html>

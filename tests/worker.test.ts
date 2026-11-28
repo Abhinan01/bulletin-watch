@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import seed from '../src/data/verified.json' with { type:'json' };
 import { monthName } from '../src/lib/bulletin.ts';
+import { TERMS_VERSION } from '../src/lib/terms.ts';
 import type { Edition } from '../src/lib/bulletin.ts';
 import { discover, parseEdition } from '../worker/source.ts';
 import { expandRevision, publish } from '../worker/store.ts';
@@ -79,13 +80,14 @@ function testInbox(env:Env) {
   return {messages,flush,link,confirm};
 }
 const testSelection={month:'2026-11',group:'employment',category:'EB-2',area:'NP',manual:false,path:'adjustment'};
+const acceptedSelection={...testSelection,acceptedTermsVersion:TERMS_VERSION};
 
 test('private confirmation links, quota exhaustion and recovery without address disclosure',async t=>{
   t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-28T12:00:00Z')});
   const {env,db}=database();
   await publish(env.DB,seed);
   const inbox=testInbox(env);
-  const email='fixture@example.invalid', signup={...testSelection,email};
+  const email='fixture@example.invalid', signup={...acceptedSelection,email};
   assert.equal(await subscribe({...signup,priority:'1980-04-05'},env),400);
   assert.equal(await subscribe(signup,{...env,OPERATOR_NAME:''}),503);
   assert.equal(await subscribe(signup,env),202);
@@ -136,7 +138,7 @@ test('fixture inbox receives unchanged month, targeted correction and delayed US
   const configs=[['NP','adjustment'],['IN','adjustment'],['NP','consular'],['IN','tracking']];
   for(const [i,[area,path]] of configs.entries()){
     const email='reader'+i+'@example.invalid';
-    assert.equal(await subscribe({...testSelection,email,area,path},env),202);
+    assert.equal(await subscribe({...acceptedSelection,email,area,path},env),202);
     await inbox.confirm(email);
   }
   const unchanged={...initial,checkedAt:'2026-11-28T12:01:00Z'};
@@ -185,17 +187,17 @@ test('preference edits and complete deletion also clear queued jobs and hashed l
   t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-28T12:00:00Z')});
   const {db,env}=database();await publish(env.DB,seed);
   const inbox=testInbox(env);
-  const email='pilot@example.invalid';await subscribe({...testSelection,email},env);
+  const email='pilot@example.invalid';await subscribe({...acceptedSelection,email},env);
   await inbox.confirm(email);
   t.mock.timers.tick(hour+1);
-  await subscribe({...testSelection,email},env);
+  await subscribe({...acceptedSelection,email},env);
   await inbox.flush();
   const token=inbox.link(inbox.messages.at(-1)!.body,'preferences');
   db.prepare("INSERT INTO mail (subscriber,event) SELECT id,'revision-999' FROM subscriptions").run();
   assert.equal((await manage({...testSelection,area:'IN',action:'update',token},env)).code,200);
   assert.equal(db.prepare('SELECT area FROM subscriptions').get()?.area,'IN');
   assert.equal(db.prepare('SELECT count(*) n FROM mail WHERE sent_at IS NULL').get()?.n,0);
-  t.mock.timers.tick(hour+1);await subscribe({...testSelection,email},env);
+  t.mock.timers.tick(hour+1);await subscribe({...acceptedSelection,email},env);
   assert.equal((await manage({action:'delete',token},env)).code,200);
   for(const table of ['subscriptions','mail','subscription_links']) assert.equal(db.prepare('SELECT count(*) n FROM '+table).get()?.n,0);
   db.close();
@@ -213,12 +215,24 @@ test('pilot defaults block public requests and signup status never distinguishes
   // All relay traffic is mocked for this HTTP-level test.
   t.mock.method(globalThis,'fetch',async()=>Response.json({status:'sent'}));
   const email='confirmed@example.invalid';
-  assert.equal((await post({...testSelection,email})).status,202);
+  const selection={...testSelection,email};
+  assert.equal((await post(selection)).status,400);
+  for (const acceptedTermsVersion of [false,true,'','obsolete']) {
+    assert.equal((await post({...selection,acceptedTermsVersion})).status,400);
+  }
+  for (const table of ['subscriptions','signup_cooldown','mail']) {
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM '+table).get()?.n,0);
+  }
+  assert.equal(tasks.length,0);
+  assert.equal((await post({...acceptedSelection,email})).status,202);
+  const record=db.prepare('SELECT terms_version,requested_at FROM subscriptions').get();
+  assert.equal(record?.terms_version,TERMS_VERSION);
+  assert.equal(record?.requested_at,Date.now());
   await Promise.all(tasks.splice(0));
   db.prepare('UPDATE subscriptions SET confirmed_at=?').run(Date.now());
-  for(let i=0;i<29;i++) assert.equal(await subscribe({...testSelection,email:'limit'+i+'@example.invalid'},env),202);
-  const existing=await post({...testSelection,email});
-  const limited=await post({...testSelection,email:'new@example.invalid'});
+  for(let i=0;i<29;i++) assert.equal(await subscribe({...acceptedSelection,email:'limit'+i+'@example.invalid'},env),202);
+  const existing=await post({...acceptedSelection,email});
+  const limited=await post({...acceptedSelection,email:'new@example.invalid'});
   assert.equal(existing.status,202);assert.equal(limited.status,202);
   assert.equal(await existing.text(),await limited.text());
   await Promise.all(tasks);
@@ -256,14 +270,13 @@ test('ambiguous sends are held and an expired dispatch lease never resends',asyn
   t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-28T12:00:00Z')});
   const {db,env}=database();
   await publish(env.DB,seed);
-  const selection={month:'2026-11',group:'employment',category:'EB-2',area:'NP',manual:false,path:'adjustment'};
-  await subscribe({...selection,email:'unknown@example.invalid'},env);
+  await subscribe({...acceptedSelection,email:'unknown@example.invalid'},env);
   let attempts=0;
   await deliver(env,async()=>{attempts++;throw Error('connection dropped after POST');});
   const outcome=db.prepare('SELECT sent_at,delivery_uncertain_at FROM mail').get()!;
   assert(!outcome.sent_at);
   assert(outcome.delivery_uncertain_at);
-  await subscribe({...selection,email:'interrupted@example.invalid'},env);
+  await subscribe({...acceptedSelection,email:'interrupted@example.invalid'},env);
   db.prepare("UPDATE mail SET available=?,delivery_started_at=? WHERE delivery_uncertain_at IS NULL").run(Date.now()+300000,Date.now());
   t.mock.timers.tick(300001);
   await deliver(env,async()=>{attempts++;});
@@ -277,7 +290,9 @@ test('private-link migration keeps legacy confirmed subscriptions and queued rev
   db.prepare("INSERT INTO subscriptions(id,email,pref_group,category,area,manual,path,token,confirmed_at,requested_at) VALUES(7,'legacy@example.invalid','family','F1','NP',0,'tracking',?,2,1)").run('a'.repeat(64));
   db.prepare("INSERT INTO mail(subscriber,event,subject,body) VALUES(7,'revision-1','Old alert','Old raw link')").run();
   db.exec(readFileSync('migrations/0008_private_subscriptions.sql','utf8'));
+  db.exec(readFileSync('migrations/0009_terms_acceptance.sql','utf8'));
   assert.equal(db.prepare('SELECT consent_version FROM subscriptions WHERE id=7').get()?.consent_version,'legacy');
+  assert.equal(db.prepare('SELECT terms_version FROM subscriptions WHERE id=7').get()?.terms_version,null);
   assert.equal(db.prepare('SELECT event FROM mail WHERE subscriber=7').get()?.event,'revision-1');
   assert.equal(db.prepare('SELECT count(*) n FROM subscription_links').get()?.n,0);
   assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);

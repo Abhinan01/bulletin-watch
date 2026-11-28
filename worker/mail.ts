@@ -3,6 +3,7 @@ import { sendMail, type Transport } from './relay.ts';
 import { latest, renderQueuedAlert, type Env, type Subscriber } from './store.ts';
 import { operatorDetails } from './operator.ts';
 import { confirmationLifetime, hour, managementLifetime, privateKey, tokenDigest, tokenPattern } from './links.ts';
+import { TERMS_VERSION } from '../src/lib/terms.ts';
 
 const consentVersion='alerts-v1';
 const closed=Number.MAX_SAFE_INTEGER;
@@ -48,8 +49,9 @@ export async function requestManagement(body:Record<string,unknown>,env:Env){
 }
 
 export async function subscribe(body: Record<string, unknown>, env: Env) {
-  const expected=['email','month','group','category','area','manual','path'];
+  const expected=['email','month','group','category','area','manual','path','acceptedTermsVersion'];
   if(Object.keys(body).length!==expected.length || expected.some(key=>!Object.hasOwn(body,key))) return 400;
+  if (body.acceptedTermsVersion !== TERMS_VERSION) return 400;
   const email=normalizeEmail(body.email);
   if(!email) return 400;
   const preference=validSelection(body,await latest(env.DB));
@@ -62,11 +64,12 @@ export async function subscribe(body: Record<string, unknown>, env: Env) {
   const selected=[email,pref_group,category,area,manual,path];
   await env.DB.batch([
     statement,
-    env.DB.prepare(`INSERT INTO subscriptions(email,pref_group,category,area,manual,path,requested_at,consent_version)
-      SELECT ?,?,?,?,?,?,?,? WHERE ${approved}
+    env.DB.prepare(`INSERT INTO subscriptions(email,pref_group,category,area,manual,path,requested_at,consent_version,terms_version)
+      SELECT ?,?,?,?,?,?,?,?,? WHERE ${approved}
       ON CONFLICT(email,pref_group,category,area,manual,path) DO UPDATE SET
-      requested_at=excluded.requested_at,consent_version=excluded.consent_version WHERE confirmed_at IS NULL`)
-      .bind(...selected,now,consentVersion,...match),
+      requested_at=excluded.requested_at,consent_version=excluded.consent_version,terms_version=excluded.terms_version
+      WHERE confirmed_at IS NULL`)
+      .bind(...selected,now,consentVersion,TERMS_VERSION,...match),
     env.DB.prepare(`DELETE FROM subscription_links WHERE purpose='confirm' AND subscriber IN
       (SELECT id FROM subscriptions WHERE ${selection} AND confirmed_at IS NULL AND ${approved})`)
       .bind(...selected,...match),

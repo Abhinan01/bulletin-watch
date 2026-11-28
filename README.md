@@ -13,6 +13,8 @@ npm run dev
 
 Open the localhost address printed by Wrangler. This builds Astro and migrates a local D1 database. Run `npm run build` after editing Astro files. The lookup includes the bundled, previously verified bulletin. Its time stays tied to that check.
 
+Choose a row, tick the Terms of Service checkbox, and select **Look up bulletin**. You can also request alerts for the selection before looking it up. The checkbox covers either action on that page. Only signup records the accepted terms version in D1. The confirmation email still requires a separate opt-in. For a new terms edition, update the text in `src/pages/terms.astro` and its effective date in `src/lib/terms.ts` together.
+
 In another terminal, run the test mailbox, type checks and example email.
 
 ```sh

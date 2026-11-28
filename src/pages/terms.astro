@@ -1,0 +1,30 @@
+---
+import Publication from '../layouts/Publication.astro';
+import { indexUrl, uscisUrl } from '../lib/bulletin';
+import { TERMS_VERSION } from '../lib/terms';
+
+const effectiveDate = new Intl.DateTimeFormat('en-US', {
+  dateStyle: 'long',
+  timeZone: 'UTC'
+}).format(new Date(TERMS_VERSION + 'T00:00:00Z'));
+---
+<Publication title="Terms of Service">
+  <article class="prose">
+    <h1>Terms of Service</h1>
+    <p>Effective <time datetime={TERMS_VERSION}>{effectiveDate}</time></p>
+    <p>These terms apply when you use Bulletin Watch to look up a bulletin row or request email alerts. Both services are free. You can look up a row without giving us an email address.</p>
+
+    <h2>Reading a bulletin row</h2>
+    <p>Bulletin Watch is independent of USCIS and the U.S. Department of State. A lookup compares the selections you enter with a published chart. Only the responsible government agency can decide your case. For advice about your individual situation, consult a qualified immigration professional.</p>
+    <p>Check the month and verification time alongside your results. An agency can correct a chart or publish a filing choice after our last check. Before relying on a date, verify the entry and its footnotes with the agencies.</p>
+    <p><a href={indexUrl}>State Department Visa Bulletin</a> · <a href={uscisUrl}>USCIS monthly filing charts</a></p>
+
+    <h2>Email alerts</h2>
+    <p>Use an email address you control. Checking the terms box alone starts no subscription. If you request alerts, confirm using the message we send you. You’ll receive each new bulletin, including months when your dates stay the same, and updates affecting your selection.</p>
+    <p>Source outages and email delivery limits can delay an alert. Check the agencies directly for time-sensitive information. You can change preferences, unsubscribe or delete your subscriptions using the links in your alerts or the <a href="/manage/">Manage email alerts page</a>.</p>
+
+    <h2>Privacy and contact</h2>
+    <p>Your optional priority date stays in your browser. The privacy notice explains what we keep when you request email alerts and how to contact the operator about these terms or report an error.</p>
+    <p><a href="/sources/#privacy">Read the privacy notice</a> · <a href="/sources/#operator-contact">Contact the operator</a></p>
+  </article>
+</Publication>
