@@ -4,12 +4,14 @@ import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import seed from '../src/data/verified.json' with {type:'json'};
+import { parseChoices } from '../worker/guidance.ts';
+import { uscisUrl } from '../src/lib/bulletin.ts';
 import { discover, parseEdition } from '../worker/source.ts';
 import { publicationWrites } from '../src/lib/publication-update.ts';
 import type { Publication } from '../src/lib/bulletin.ts';
 
 const {values} = parseArgs({options:{index:{type:'string'},current:{type:'string'},upcoming:{type:'string'},
-  'checked-at':{type:'string'},remote:{type:'boolean'},bundled:{type:'boolean'}}});
+  uscis:{type:'string'}, 'checked-at':{type:'string'},remote:{type:'boolean'},bundled:{type:'boolean'}}});
 let next: Publication;
 if (values.bundled) {
   next = seed;
@@ -31,9 +33,16 @@ function query(sql: string) {
 }
 const previousData = query('SELECT payload FROM publication WHERE id=1')[0]?.payload;
 const previous = previousData ? JSON.parse(previousData) : seed;
-const writes = publicationWrites(previous,next,seed.checkedAt);
-if (!previousData && next.checkedAt === seed.checkedAt) {
-  writes.push({sql:'INSERT OR IGNORE INTO publication(id,checked_at,payload) VALUES(1,?,?)',values:[seed.checkedAt,JSON.stringify(seed)]});
+if (!values.bundled) for(const e of next.editions) {
+  const checked=parseChoices(values.uscis?readFileSync(values.uscis,'utf8'):'',e.month,uscisUrl,next.checkedAt);
+  e.uscis={...previous.editions.find((old:typeof e)=>old.month===e.month)?.uscis,...checked};
+  e.verifiedAt=next.checkedAt;
+}
+const history=query('SELECT edition FROM edition_history ORDER BY month DESC LIMIT 3').map((r:{edition:string})=>JSON.parse(r.edition));
+const writes = previousData ? publicationWrites(previous,next,seed.checkedAt,Date.now(),history) : [];
+
+if (!previousData) {
+  writes.push({sql:'INSERT OR IGNORE INTO publication(id,checked_at,payload) VALUES(1,?,?)',values:[next.checkedAt,JSON.stringify(next)]});
 }
 if (writes.length) {
   const dir=mkdtempSync(join(tmpdir(),'bulletin-watch-'));

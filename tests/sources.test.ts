@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fetchPublication} from '../worker/source.ts';
+import {parseChoices,uscisMonthlyLink,bulletinNotes} from '../worker/guidance.ts';
+import {retryTime} from '../worker/http.ts';
+import {selectionFacts,indexUrl,uscisUrl,type Edition,type Publication} from '../src/lib/bulletin.ts';
+import {editionFacts,eventFor} from '../src/lib/changes.ts';
+import seed from '../src/data/verified.json' with {type:'json'};
+
+const time='2026-11-28T15:00:00.000Z';
+const html='<h2>Adjustment of Status Filing Charts for November 2026</h2><p>For Family-Sponsored Filings:</p><p>For all family-sponsored preference categories, you must use the Final Action Dates chart.</p>'+
+  '<p>For Employment-Based Preference Filings:</p><p>For all employment-based preference categories, you must use the Dates for Filing chart.</p>'+
+  '<h2>Adjustment of Status Filing Charts for December 2026</h2><p>For Family-Sponsored Filings:</p><p>For all family-sponsored preference categories, you must use the Dates for Filing chart.</p>';
+test('USCIS groups and effective months are verified independently; ambiguous exceptions stay unknown',()=>{
+  const nov=parseChoices(html,'2026-11',uscisUrl,time);
+  assert.equal(nov.employment?.chart,'filing');assert.equal(nov.family?.chart,'final');
+  const dec=parseChoices(html,'2026-12',uscisUrl,time);
+  assert.equal(dec.family?.chart,'filing');assert.equal(dec.employment,undefined);
+  assert.deepEqual(parseChoices(html,'2027-01',uscisUrl,time),{});
+  const ambiguity=html.replace('Final Action Dates chart.','Final Action Dates chart except in some cases.');
+  assert.equal(parseChoices(ambiguity,'2026-11',uscisUrl,time).family,undefined);
+  assert.equal(uscisMonthlyLink('<a href="/green-card/when-to-file-your-adjustment-of-status-application-for-november-2026">November 2026</a>','2026-11',uscisUrl)?.startsWith('https://www.uscis.gov/'),true);
+});
+test('independent source failure preserves official edition and timestamps',async()=>{
+  const observed:Publication=structuredClone(seed);
+  const after=await fetchPublication(observed,async url=>{
+    if(url===indexUrl) throw Error('403');return {html,url};
+  },new Date(time));
+  assert.equal(after.editions[0].verifiedAt,observed.checkedAt);
+  assert.equal(after.editions[0].uscis?.employment?.verifiedAt,time);
+  await assert.rejects(fetchPublication(after,async()=>{throw Error('429');},new Date(time)));
+  assert.equal(retryTime('300',0,60000),300000);
+  assert.equal(retryTime('Sat, 28 Nov 2026 15:00:00 GMT',0,60000),Date.parse(time));
+});
+test('formatting and verification timestamps do not change bulletin facts',()=>{
+  const e:Edition=structuredClone(seed.editions[0]);
+  const copy=structuredClone(e);copy.verifiedAt=time;
+  copy.employment.final.rows=Object.fromEntries(Object.entries(copy.employment.final.rows).reverse());
+  copy.notes![0].text=copy.notes![0].text.replaceAll(' ','  ');
+  assert.equal(editionFacts(e),editionFacts(copy));
+});
+test('verified row exceptions and footnotes reach only applicable selections',()=>{
+  const e:Edition=structuredClone(seed.editions[0]);
+  e.uscis={family:{source:uscisUrl,verifiedAt:time,chart:'filing',overrides:{F2A:'final'}}};
+  const f=selectionFacts(e,{pref_group:'family',category:'F2A',area:'MX',manual:0,path:'adjustment'});
+  assert.equal(f.kind,'final');assert.equal(f.cutoff,'22APR26');assert.match(f.notes!.join(' '),/Mexico/);
+  assert.deepEqual(bulletinNotes('<p>F2A numbers EXEMPT from the per-country limit cover these dates.</p>')[0].category,'F2A');
+  assert.throws(()=>bulletinNotes('<p>* Unknown row exception.</p>'));
+  const selected={pref_group:'family',category:'F2A',area:'MX',manual:0,path:'consular'} as const;
+  assert.equal(eventFor(e,seed.editions[0],selected),undefined);
+});

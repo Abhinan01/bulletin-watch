@@ -17,8 +17,13 @@ export function bulletinNotes(html: string): BulletinNote[] {
     if (/^[A-Z]\.\s|^FOR THE LATEST|^Department of State Publication|^CA\/VO/i.test(text)) section='';
     if (/F2A numbers.*EXEMPT.*per.country limit/i.test(text)) notes.push({category:'F2A',text});
     else if (/^\*?Employment Third Preference Other Workers Category/i.test(text)) notes.push({category:'EB-3 Other Workers',text});
-    else if (section==='religious' && /(?:SR visas|non-minister|legislative action|religious workers)/i.test(text)) notes.push({category:'EB-4 Religious Workers',text});
+    else if (/^Since the EW final action date/i.test(text)) notes.push({category:'EB-3 Other Workers',text});
+    else if (section==='religious' && /(?:SR visas|non-minister|religious workers)/i.test(text)) {
+      const factual=text.split(/(?<=\.)\s+/).filter(sentence=>!/(?:likely|in the event|if extended)/i.test(sentence)).join(' ');
+      if(factual) notes.push({category:'EB-4 Religious Workers',text:factual});
+    }
     else if (section==='siv' && /National Defense Authorization Act/i.test(text)) notes.push({category:'EB-4',text});
+    else if (/^[B-Z]\.\s+.*(?:F2[A-B]|EB-?[1-5]|PREFERENCE CATEGORY|SPECIFIC COUNTRY|RETROGRESSION|UNAVAILABILITY|EXCEPTION|EXPIRATION)/i.test(text)) throw Error('New bulletin section requires review');
     else if (/^\*+\s*\S/.test(text)) throw Error('Unrecognized bulletin footnote requires review');
   }
   return notes;
@@ -38,10 +43,15 @@ export function parseChoices(html:string,month:string,source:string,verifiedAt:s
   const target=monthName(month).toLowerCase();
   const namedMonth=/\b(?:January|February|March|April|May|June|July|August|September|October|November|December) 20\d\d\b/i;
   let period='', group:Group|undefined;
+  const exceptionPeriods=new Set<string>();
   const statements: Record<Group,string[]>={family:[],employment:[]};
   for (const block of blocks) {
     const date=block.match(namedMonth)?.[0].toLowerCase();
     if (date && /filing charts|when to file|visa bulletin for/i.test(block) && !/must use|may use/i.test(block)) { period=date; group=undefined; }
+    if (/current/i.test(block) && /final action dates/i.test(block) && /later than/i.test(block) && /dates for filing/i.test(block) && /may (?:file|use)/i.test(block)) {
+      exceptionPeriods.add(date ?? period);
+      continue;
+    }
     if (/for (?:all )?family.sponsored/i.test(block)) group='family';
     if (/for (?:all )?employment.based/i.test(block)) group='employment';
     if (group && (date ?? period)===target && /must use|may use|except|however/i.test(block)) statements[group].push(block);
@@ -60,7 +70,7 @@ export function parseChoices(html:string,month:string,source:string,verifiedAt:s
       if (specific && base.length<=2) decision.overrides={[specific[1].toUpperCase()]:kind(specific[2])};
       else continue; // Ambiguous exception: preserve the previous verified decision.
     }
-    decision.currentOrLaterFinal=blocks.some(b=>/current/i.test(b) && /final action dates/i.test(b) && /later than/i.test(b) && /dates for filing/i.test(b) && /may (?:file|use)/i.test(b));
+    decision.currentOrLaterFinal=exceptionPeriods.has('') || exceptionPeriods.has(target);
     result[g]=decision;
   }
   return result;

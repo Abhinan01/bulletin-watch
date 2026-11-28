@@ -1,55 +1,68 @@
 # Bulletin Watch
 
-A free, independent U.S. immigrant Visa Bulletin lookup. The deployed site uses Astro static assets, a TypeScript Cloudflare Worker, D1 and a dedicated AgentMail project inbox.
+An independent U.S. immigrant Visa Bulletin reference built with Astro, TypeScript, a Cloudflare Worker and D1. The public workers.dev site uses its existing AgentMail inbox. This checkout contains the MailApp pilot. Local development uses a separate D1 database and starts with delivery off.
 
-[Open Bulletin Watch](https://bulletin-watch.bulletin-watch.workers.dev)
+[Public site](https://bulletin-watch.bulletin-watch.workers.dev) · [State Department index](https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html) · [USCIS filing charts](https://www.uscis.gov/visabulletininfo)
 
-## Local development
+## Run locally
 
-Use Node 24 and npm. Run `npm ci`, then `npm run dev`. This builds Astro, applies local D1 migrations and serves the complete site through Wrangler. After editing Astro files, run `npm run build` to refresh the static assets. Run `npm run check` and `npm test` before deploying.
-
-The initial snapshot contains verified November and December 2026 charts. Its timestamp stays fixed until another source check succeeds. Synthetic HTML and delivery fixtures exist only in tests. Local lookup works without mail credentials.
-
-## Bulletin checks
-
-The Worker checks the official index every six hours, verifies the edition title, and validates all four preference charts, their columns and cutoff cells. A failed check leaves the previous snapshot and verification time intact. Cloudflare’s requests to the official index received HTTP 403 during deployment. The site also marks snapshots older than 48 hours and labels past editions as archived.
-
-When automated checks are blocked, open the official index and each linked current or upcoming bulletin in a browser. Save their HTML files and note the time of that check, including the time zone. Import them with the command below, substituting the actual files and setting CHECKED_AT to the time you checked them. Omit the upcoming argument when none is listed. Start locally, then repeat with `--remote` to publish. The importer validates the files and uses the same revision and notification logic as the Worker.
+Install Node 24 and use the repository’s Wrangler configuration.
 
 ```sh
-npm run bulletin:import -- \
-  --index /path/to/official-index.html \
-  --current /path/to/current-bulletin.html \
-  --upcoming /path/to/upcoming-bulletin.html \
-  --checked-at "$CHECKED_AT"
+npm ci
+npm run dev
 ```
 
-For an empty database, `npm run bulletin:import -- --bundled` loads the reviewed snapshot with its original timestamp. The `source_check` table records the last automated attempt and outcome. The public API returns only the publication and email-availability flag.
+Open the local URL printed by Wrangler. This command builds Astro and applies local D1 migrations. Rebuild after editing Astro files. The bundled State Department snapshot covers November and December 2026 and retains its original verification time. USCIS choices appear only when verified for the selected group and month.
 
-[Official bulletin index](https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html) · [USCIS chart selection](https://www.uscis.gov/visabulletininfo)
+```sh
+npm run check
+npm test
+npm run email:preview
+open previews/eb2-nepal.html
+```
 
-## Email operations
+The example uses July 2030, EB-2, Nepal and adjustment of status. Both the HTML and the companion text file are clearly labeled and live outside the deployed assets. Tests use an isolated database and simulated mail services. They send no real email.
 
-The public sender name is **Bulletin Watch**. The Worker sends plain-text mail through the verified project inbox using a send-only key. Set or rotate `MAIL_INBOX` and `AGENTMAIL_API_KEY` using `npm run email:connect` in a private terminal. Both values go to Worker secrets. Use the existing owner's AgentMail console account to manage that inbox and its key.
+## One-minute checker
 
-Visitors must confirm an emailed link before delivery starts. Links carry a random token in a URL fragment. The management page removes the fragment and waits for a button press. Pending confirmations expire after 48 hours. Unsubscribing deletes the subscription and its queued messages.
+Deploying this configuration installs the single `* * * * *` Cron Trigger. Each tick checks the official sources independently, honoring robots rules, validators, backoff and Retry-After. Unclear or blocked sources keep their last verified data and time. The first successful poll establishes a baseline. Later verified publications create monthly alerts, relevant row corrections and adjustment-of-status chart updates. Queued mail can continue going out on an unchanged or failed source check. Subscribers’ country choices are resolved against each edition’s columns.
 
-Every new published month generates a message for confirmed subscribers, including unchanged rows. Revisions within a month only notify affected rows. Each alert includes both cutoffs, chart columns, comparison instructions, the official source, and an unsubscribe link. Priority dates stay in page memory. Signup requests reject unexpected fields.
+Automated access to official pages can return HTTP 403. For an operator-assisted check, save the official index and the monthly HTML files it links to. Optionally save the USCIS page containing the decisions. Supply the actual time you checked the pages, including zone. Omit optional files when unavailable. The importer defaults to local D1. Add `--remote` only when publishing an official check to production.
 
-D1 reserves up to 90 send attempts per UTC day. The queue processes up to four messages per invocation and retries after delays. New AgentMail accounts also have lower introductory recipient limits. High volume can delay mail into later days. A lost provider acknowledgment can result in a repeat email on retry.
+```sh
+npm run bulletin:import -- --index /path/to/index.html \
+  --current /path/to/current.html --upcoming /path/to/upcoming.html \
+  --uscis /path/to/uscis.html --checked-at "$CHECKED_AT"
+```
 
-## Deployment
+## Set up the dedicated MailApp sender
 
-The project has a Wrangler configuration for Workers Free, a workers.dev origin, static assets, D1 and two Cron Triggers. Use `npm run deploy` for this deployment. It checks the code, builds the static site, applies remote migrations and publishes. Subscribers need no account or payment details. Keep the operator accounts on their free plans.
+1. Sign into the dedicated Google account you want subscribers to see as the sender. Create a project in [Google Apps Script](https://script.google.com/home) and paste [Code.gs](apps-script/Code.gs) into its editor.
+2. Generate a random secret in a password manager. On macOS, `openssl rand -hex 32 | pbcopy` copies one without printing it. In Apps Script **Project Settings → Script properties**, set `MAILAPP_SECRET` to that value.
+3. Choose **Deploy → New deployment → Web app**. Execute as the dedicated owner, allow access by **Anyone**, and authorize MailApp for that account. Copy the deployed URL ending in `/exec`. The script authenticates the Worker’s signed POST before any send. For script changes, publish a new version under **Manage deployments**.
+4. For a private local integration test, set `MAILAPP_URL` and `MAILAPP_SECRET` in the ignored `.dev.vars` file, together with `MAIL_ENABLED="true"` and `PUBLIC_ORIGIN="https://bulletin-watch.bulletin-watch.workers.dev"`. Use an inbox you control. Links target the configured public origin. Local automated tests exercise confirmation and management against local D1 without contacting Google.
 
-[Workers Free](https://developers.cloudflare.com/workers/platform/pricing/) · [D1 Free](https://developers.cloudflare.com/d1/platform/pricing/) · [AgentMail Free](https://www.agentmail.to/pricing)
+### Public cutover, when ready
 
-<details><summary>Header illustration</summary>
+The following commands change the public Worker. Keep using local commands above while reviewing the pilot. In the intended Cloudflare Workers Free account, retain the existing D1 binding and workers.dev subdomain in `wrangler.jsonc`. A fresh installation can run `npx wrangler d1 create bulletin-watch` and use the returned database ID and its own workers.dev origin. Use the free tiers without enabling billing.
 
-The built-in ImageGen tool produced the static header image, saved at `public/ellis-island.jpg`. The deployed application serves the JPEG directly.
+```sh
+npx wrangler login
+npm run email:connect
+```
 
-Image prompt:
+Enter the deployed Apps Script URL and the same secret at the terminal prompts. These become the Worker secrets `MAILAPP_URL` and `MAILAPP_SECRET`. Set `MAIL_ENABLED` in `wrangler.jsonc` to `"true"`, then run:
 
-> A small editorial spot engraving for an independent print reference journal. Wide horizontal panoramic copperplate etching of historic Ellis Island's main immigration station seen from New York harbor, four distinctive cupola towers, tiny steam ferry at left and subdued ripples of water. Delicate warm white engraved linework on a solid flat black background. The architecture occupies the center of a wide 3:1 composition, all edges fade naturally into empty solid black via broken hatched lines. No writing, borders, flags, signage, seals, labels or gradients. Sophisticated antique book illustration, intricate hand-drafted crosshatching. Entire silhouette visible with air around edges.
+```sh
+npm test
+npm run deploy
+```
 
-</details>
+Deployment checks types, builds static assets, applies remote migrations, then publishes the Worker and its minute trigger. To pause sends, change `MAIL_ENABLED` to `"false"` and run `npm run deploy` again. This also pauses new signups. Existing subscriptions and queued alerts persist, and polling continues. The pilot reserves the last ten available daily recipients for confirmations and retries after quota returns. A provider crash between sending and saving its receipt can cause a repeat. Free plan limits can delay delivery.
+
+## Privacy and launch review
+
+Priority dates stay in page memory. Email requires double opt-in. Private links support preference changes, unsubscribe and deletion. The [privacy notice](src/pages/sources.astro) covers Cloudflare, Google, AgentMail, retention and the operator inbox. Before public cutover, verify that contact is monitored and the dedicated Google account permits external web apps and MailApp sending. Review consent, notice, sender identification and any required postal address for the launch audience and the classification of the messages. A branded display name accompanies the dedicated Google sender address.
+
+[Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas) · [MailApp](https://developers.google.com/apps-script/reference/mail/mail-app) · [Workers Free](https://developers.cloudflare.com/workers/platform/pricing/) · [D1 Free](https://developers.cloudflare.com/d1/platform/pricing/) · [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/) · [FTC email guidance](https://www.ftc.gov/business-guidance/resources/can-spam-act-compliance-guide-business)

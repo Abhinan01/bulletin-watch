@@ -97,3 +97,86 @@ test('confirmation, unchanged monthly alerts, corrections, retries, quota and un
   assert.equal(db.prepare('SELECT COUNT(*) n FROM subscriptions').get()?.n,0);
   db.close();
 });
+test('revision fanout is idempotent and isolates country corrections and later USCIS choices',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-28T12:00:00Z')});
+  const {db,env}=database();
+  const initial=structuredClone(seed);
+  await publish(env.DB,initial);
+  assert.equal(db.prepare('SELECT count(*) n FROM revisions').get()?.n,0);
+  const base={month:'2026-11',group:'employment',category:'EB-2',manual:false};
+  const configs=[['NP','adjustment'],['IN','adjustment'],['NP','consular'],['IN','tracking']];
+  for(const [i,[area,path]] of configs.entries()){
+    const email='reader'+i+'@example.invalid';
+    assert.equal(await subscribe({...base,email,area,path},env),202);
+    const token=db.prepare('SELECT token FROM subscriptions WHERE email=?').get(email)!.token;
+    await manage({action:'confirm',token},env);
+  }
+  await deliver(env,async()=>{});await deliver(env,async()=>{});
+  const unchanged={...initial,checkedAt:'2026-11-28T12:01:00Z'};
+  await publish(env.DB,unchanged);await expandRevision(env);
+  assert.equal(db.prepare('SELECT count(*) n FROM revisions').get()?.n,0);
+  const jan:Edition={...structuredClone(initial.editions[1]),month:'2027-01'};
+  let n=2;
+  async function update(e:Edition){
+    const p={checkedAt:'2026-11-28T12:0'+n+++':00Z',editions:[initial.editions[1],e]};
+    await publish(env.DB,p);await publish(env.DB,p);
+    await expandRevision(env);await expandRevision(env);
+  }
+  await update(jan);
+  const queued=(event:string)=>db.prepare("SELECT s.area,s.path,m.body,m.html FROM mail m JOIN subscriptions s ON m.subscriber=s.id WHERE m.event=?").all(event);
+  assert.equal(queued('revision-1').length,4);
+  assert.match(String(queued('revision-1')[0].body),/neither cutoff moved/);
+  const corrected=structuredClone(jan);corrected.employment.final.rows['2nd'][2]='15NOV13';
+  await update(corrected);assert.equal(queued('revision-2').length,2);
+  assert(queued('revision-2').every(r=>r.area==='IN' && String(r.body).includes('Moved forward 14 days')));
+  const choice=structuredClone(corrected);
+  choice.uscis={employment:{chart:'filing',source:'https://www.uscis.gov/visabulletininfo',verifiedAt:'2026-11-28T12:04:00Z'}};
+  await update(choice);assert.equal(queued('revision-3').length,2);
+  assert(queued('revision-3').every(r=>r.path==='adjustment' && String(r.html).includes('Your category cutoff:') && String(r.body).includes('Final Action Dates')));
+  const token=db.prepare('SELECT token FROM subscriptions WHERE area=? AND path=?').get('NP','adjustment')!.token;
+  await manage({action:'unsubscribe',token},env);
+  assert.equal(queued('revision-3').length,1);
+  const delivered:string[]=[];
+  for(let i=0;i<3;i++) await deliver(env,async(_,job)=>{delivered.push(job.email);});
+  assert(!delivered.includes('reader0@example.invalid'));
+  db.close();
+});
+test('preference changes discard old queued selections; deletion covers all rows for the confirmed address',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-28T12:00:00Z')});
+  const {db,env}=database();await publish(env.DB,seed);
+  const pref={month:'2026-11',group:'employment',category:'EB-2',area:'NP',manual:false,path:'adjustment'};
+  const email='pilot@example.invalid';await subscribe({...pref,email},env);
+  const token=db.prepare('SELECT token FROM subscriptions').get()!.token;
+  await manage({action:'confirm',token},env);
+  assert.equal(await manage({...pref,area:'IN',action:'update',token},env),200);
+  assert.equal(db.prepare('SELECT area FROM subscriptions').get()?.area,'IN');
+  t.mock.timers.tick(3600001);await subscribe({...pref,email},env);
+  assert.equal(await manage({action:'delete',token},env),200);
+  assert.equal(db.prepare('SELECT count(*) n FROM subscriptions').get()?.n,0);
+  db.close();
+});
+
+test('official requests use validators, respect robots rules and stop on Retry-After',async t=>{
+  const {sourceReader}=await import('../worker/http.ts');
+  const {db,env}=database();
+  const origin='https://travel.state.gov';
+  const calls:string[]=[];
+  t.mock.method(globalThis,'fetch',async (url:string,init:RequestInit)=>{
+    calls.push(url);
+    if(url.endsWith('/robots.txt')) return new Response('User-agent: *\nDisallow: /private');
+    if(url.endsWith('/rate')) return new Response('',{status:429,headers:{'Retry-After':'600'}});
+    if(new Headers(init.headers).has('If-None-Match')) return new Response(null,{status:304});
+    return new Response('<p>Official page</p>',{headers:{'Content-Type':'text/html','ETag':'"one"'}});
+  });
+  const read=await sourceReader(env.DB);
+  await assert.rejects(read(origin+'/private'));
+  assert.equal(calls.length,1);
+  const first=await read(origin+'/public');
+  const recheck=await sourceReader(env.DB);
+  assert.deepEqual(await recheck(origin+'/public'),first);
+  await assert.rejects(recheck(origin+'/rate'));
+  const count=calls.length;
+  await assert.rejects((await sourceReader(env.DB))(origin+'/other'));
+  assert.equal(calls.length,count);
+  db.close();
+});

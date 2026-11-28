@@ -22,16 +22,22 @@ async function limitedText(response:Response) {
   }
 }
 export async function sourceReader(db:D1Database) {
-  const cached=new Map((await db.prepare('SELECT * FROM http_cache').all<Cached>()).results.map(r=>[r.url,r]));
+  const started=Date.now();
+  const allowedAfter=new Map<string,number>();
   const backoff=new Map((await db.prepare('SELECT * FROM host_backoff').all<{origin:string;until_ms:number}>()).results.map(r=>[r.origin,r.until_ms]));
   const memo=new Map<string,{html:string;url:string}>();
   async function readUrl(url:string,redirects=0):Promise<{html:string;url:string}> {
     const address=new URL(url), origin=address.origin;
     if(!origins.includes(origin) || redirects>4 || address.username || address.password) throw Error('Unsupported source redirect');
     if(memo.has(url)) return memo.get(url)!;
-    const now=Date.now(), old=cached.get(url), robots=address.pathname==='/robots.txt';
+    const now=Date.now(), robots=address.pathname==='/robots.txt';
+    const old=await db.prepare('SELECT * FROM http_cache WHERE url=?').bind(url).first<Cached>();
     if(old && old.valid_until>now) return {html:old.body,url};
-    if((backoff.get(origin) ?? 0)>now) throw Error('Source waiting for retry');
+    if((backoff.get(origin) ?? 0)>now) {
+      const until=backoff.get(origin)!;
+      if(allowedAfter.get(origin)!==until || until-started>90000) throw Error('Source waiting for retry');
+      await new Promise(resolve=>setTimeout(resolve,until-now));
+    }
     async function defer(until:number) {
       backoff.set(origin,until);
       await db.prepare('INSERT INTO host_backoff VALUES(?,?) ON CONFLICT(origin) DO UPDATE SET until_ms=max(until_ms,excluded.until_ms)').bind(origin,until).run();
@@ -41,7 +47,11 @@ export async function sourceReader(db:D1Database) {
       const rules=robotsParser(rulesUrl,(await readUrl(rulesUrl)).html);
       if(rules.isAllowed(url,agent)===false) throw Error('Source access disallowed');
       const delay=rules.getCrawlDelay(agent);
-      if(delay && delay>0) await defer(Date.now()+delay*1000);
+      if(delay && delay>0) {
+        const until=Date.now()+delay*1000;
+        allowedAfter.set(origin,until);
+        await defer(until);
+      }
     }
     const headers=new Headers({'User-Agent':'BulletinWatch/1.0 (+https://bulletin-watch.bulletin-watch.workers.dev/sources/)','Accept':robots?'text/plain':'text/html'});
     if(old?.etag) headers.set('If-None-Match',old.etag);

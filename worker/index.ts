@@ -13,7 +13,8 @@ async function refresh(env: Env) {
     SET attempted_at=excluded.attempted_at,outcome='checking' WHERE source_check.attempted_at<? AND (source_check.outcome!='checking' OR source_check.attempted_at<?)`).bind(now,now-55000,now-180000).run();
   if (!lease.meta.changes) return;
   try {
-    await publish(env.DB,await fetchPublication(await latest(env.DB),await sourceReader(env.DB)));
+    const observed=await latest(env.DB);
+    await publish(env.DB,await fetchPublication(observed,await sourceReader(env.DB)),observed);
     await env.DB.prepare("UPDATE source_check SET outcome='verified' WHERE attempted_at=?").bind(now).run();
   } catch (error) {
     const reason = error instanceof Error ? error.message.slice(0,120) : 'Source check failed';

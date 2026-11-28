@@ -1,6 +1,6 @@
 import { validSelection } from './selection.ts';
 import { sendMail, type Transport, type Outgoing } from './relay.ts';
-import { latest } from './store.ts';
+import { latest, upgradeQueuedAlert } from './store.ts';
 import type { Env } from './store.ts';
 
 const hour = 3600000;
@@ -77,14 +77,15 @@ export async function manage(body: Record<string,unknown>, env: Env) {
 export async function deliver(env:Env,send:Transport=sendMail) {
   if(!mailReady(env)) return;
   const now=Date.now();
-  const {results}=await env.DB.prepare(`SELECT m.id FROM mail m WHERE m.available<=? AND NOT EXISTS(
+  const {results}=await env.DB.prepare(`SELECT m.id,(m.event!='confirm' AND m.html='') AS legacy FROM mail m WHERE m.available<=? AND NOT EXISTS(
     SELECT 1 FROM relay_pause WHERE until_ms>? AND (kind='all' OR m.event!='confirm'))
-    ORDER BY (m.event='confirm') DESC,m.id LIMIT 3`).bind(now,now).all<{id:number}>();
-  for(const {id} of results) {
+    ORDER BY (m.event='confirm') DESC,m.id LIMIT 3`).bind(now,now).all<{id:number;legacy:number}>();
+  for(const {id,legacy} of results) {
     const lease=Date.now()+300000;
     const claimed=await env.DB.prepare('UPDATE mail SET available=?,attempts=attempts+1,delivery_key=COALESCE(delivery_key,?) WHERE id=? AND available<=?')
       .bind(lease,crypto.randomUUID(),id,Date.now()).run();
     if(!claimed.meta.changes) continue;
+    if(legacy) await upgradeQueuedAlert(env,id);
     // Read the current payload and confirmation state only after claiming the job.
     const job=await env.DB.prepare(`SELECT m.*,s.email FROM mail m JOIN subscriptions s ON s.id=m.subscriber
       WHERE m.id=? AND m.available=? AND ((m.event='confirm' AND s.confirmed_at IS NULL AND requested_at>?)
