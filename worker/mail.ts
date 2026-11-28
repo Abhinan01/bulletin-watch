@@ -1,20 +1,19 @@
-import { currentMonth, paths, readCell } from '../src/lib/bulletin.ts';
+import { validSelection } from './selection.ts';
+import { sendMail, type Transport, type Outgoing } from './relay.ts';
 import { latest } from './store.ts';
 import type { Env } from './store.ts';
 
 const hour = 3600000;
 export function mailReady(env: Env) {
-  return !!(env.AGENTMAIL_API_KEY && env.MAIL_INBOX && env.PUBLIC_ORIGIN && /^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(env.PUBLIC_ORIGIN));
+  return !!(env.MAIL_ENABLED==='true' && env.MAILAPP_SECRET && env.MAILAPP_SECRET.length>=32 &&
+    /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(env.MAILAPP_URL ?? '') && env.PUBLIC_ORIGIN && /^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(env.PUBLIC_ORIGIN));
 }
 export async function subscribe(body: Record<string, unknown>, env: Env) {
   const expected = ['email','month','group','category','area','manual','path'];
   if (Object.keys(body).length !== expected.length || expected.some(k => !Object.hasOwn(body,k))) return 400;
-  const { group, month, category, area, manual, path } = body;
+  const { group, category, area, manual, path } = body;
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-  if (email.length > 254 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email) || !['family','employment'].includes(String(group)) ||
-      typeof category !== 'string' || typeof area !== 'string' || typeof manual !== 'boolean' || typeof path !== 'string' || !Object.hasOwn(paths,path)) return 400;
-  const e = (await latest(env.DB)).editions.find(e => e.month === month && e.month >= currentMonth());
-  if (!e || ![e[group as 'family'|'employment'].filing,e[group as 'family'|'employment'].final].every(chart => readCell(chart,category,area,manual).value)) return 400;
+  if (email.length>254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email) || !validSelection(body,await latest(env.DB))) return 400;
   if (!mailReady(env)) return 503;
   const now = Date.now();
   const token = crypto.randomUUID().replaceAll('-','') + crypto.randomUUID().replaceAll('-','');
@@ -31,7 +30,7 @@ export async function subscribe(body: Record<string, unknown>, env: Env) {
       WHERE confirmed_at IS NULL AND requested_at<?`)
       .bind(email,group,category,area,Number(manual),path,token,now,now-hour,email,now-hour,now-hour),
     env.DB.prepare(`INSERT INTO mail(subscriber,event,subject,body) SELECT id,'confirm',?,? FROM subscriptions WHERE token=?
-      ON CONFLICT(subscriber,event) DO UPDATE SET body=excluded.body,available=0,attempts=0`)
+      ON CONFLICT(subscriber,event) DO UPDATE SET body=excluded.body,available=0,attempts=0,delivery_key=NULL,sent_at=NULL`)
       .bind('Confirm your Bulletin Watch subscription',bodyText,token)
   ]);
   if (!changes[0].meta.changes) {
@@ -45,10 +44,28 @@ export async function subscribe(body: Record<string, unknown>, env: Env) {
 
 export async function manage(body: Record<string,unknown>, env: Env) {
   const { action,token } = body;
-  if (Object.keys(body).length !== 2 || typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) return 400;
+  if ((action!=='update' && Object.keys(body).length !== 2) || typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) return 400;
   if (action === 'unsubscribe') {
     await env.DB.prepare('DELETE FROM subscriptions WHERE token=?').bind(token).run();
     return 200;
+  }
+  if(action==='delete') {
+    await env.DB.prepare('DELETE FROM subscriptions WHERE email=(SELECT email FROM subscriptions WHERE token=? AND confirmed_at IS NOT NULL)').bind(token).run();
+    return 200;
+  }
+  if(action==='update') {
+    const allowed=['action','token','month','group','category','area','manual','path'];
+    if(Object.keys(body).length!==allowed.length || allowed.some(k=>!Object.hasOwn(body,k))) return 400;
+    const selection=validSelection(body,await latest(env.DB));
+    if(!selection) return 400;
+    const {pref_group,category,area,manual,path}=selection, now=Date.now();
+    try {
+      const updated=await env.DB.batch([
+        env.DB.prepare('UPDATE subscriptions SET pref_group=?,category=?,area=?,manual=?,path=?,changed_at=? WHERE confirmed_at IS NOT NULL AND token=?').bind(pref_group,category,area,manual,path,now,token),
+        env.DB.prepare("DELETE FROM mail WHERE subscriber=(SELECT id FROM subscriptions WHERE token=? AND changed_at=?) AND body!=''").bind(token,now)
+      ]);
+      return updated[0].meta.changes?200:410;
+    } catch(error) { if(String(error).includes('UNIQUE')) return 409; throw error; }
   }
   if (action !== 'confirm') return 400;
   const now = Date.now();
@@ -57,33 +74,36 @@ export async function manage(body: Record<string,unknown>, env: Env) {
   return result.meta.changes ? 200 : 410;
 }
 
-type Transport = (env: Env, message: { email:string; subject:string; body:string; html:string; event:string }) => Promise<void>;
-const projectInbox: Transport = async (env, message) => {
-  const url = 'https://api.agentmail.to/v0/inboxes/' + encodeURIComponent(env.MAIL_INBOX!) + '/messages/send';
-  const response = await fetch(url, {
-    method:'POST', signal:AbortSignal.timeout(15000),
-    headers:{Authorization:'Bearer ' + env.AGENTMAIL_API_KEY, 'Content-Type':'application/json'},
-    body:JSON.stringify({to:[message.email],subject:message.subject,text:message.body,html:message.html || undefined,track_opens:false})
-  });
-  if (!response.ok) throw Error('Email provider declined delivery');
-};
-export async function deliver(env: Env, send: Transport = projectInbox) {
-  if (!mailReady(env)) return;
-  const day = new Date().toISOString().slice(0,10);
-  const {results} = await env.DB.prepare(`SELECT m.id,m.event,m.subject,m.body,m.html,m.attempts,s.email FROM mail m JOIN subscriptions s ON s.id=m.subscriber
-    WHERE m.available<=? ORDER BY m.id LIMIT 4`).bind(Date.now()).all<{id:number;event:string;subject:string;body:string;html:string;attempts:number;email:string}>();
-  for (const job of results) {
-    const lease = Date.now()+5*60000;
-    const claimed = await env.DB.prepare('UPDATE mail SET available=?,attempts=attempts+1 WHERE id=? AND available<=?').bind(lease,job.id,Date.now()).run();
-    if (!claimed.meta.changes) continue;
-    const budget = await env.DB.prepare('INSERT INTO daily_usage(day,sends) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET sends=sends+1 WHERE sends<90').bind(day).run();
-    if (!budget.meta.changes) break;
+export async function deliver(env:Env,send:Transport=sendMail) {
+  if(!mailReady(env)) return;
+  const now=Date.now();
+  const {results}=await env.DB.prepare(`SELECT m.id FROM mail m WHERE m.available<=? AND NOT EXISTS(
+    SELECT 1 FROM relay_pause WHERE until_ms>? AND (kind='all' OR m.event!='confirm'))
+    ORDER BY (m.event='confirm') DESC,m.id LIMIT 3`).bind(now,now).all<{id:number}>();
+  for(const {id} of results) {
+    const lease=Date.now()+300000;
+    const claimed=await env.DB.prepare('UPDATE mail SET available=?,attempts=attempts+1,delivery_key=COALESCE(delivery_key,?) WHERE id=? AND available<=?')
+      .bind(lease,crypto.randomUUID(),id,Date.now()).run();
+    if(!claimed.meta.changes) continue;
+    // Read the current payload and confirmation state only after claiming the job.
+    const job=await env.DB.prepare(`SELECT m.*,s.email FROM mail m JOIN subscriptions s ON s.id=m.subscriber
+      WHERE m.id=? AND m.available=? AND ((m.event='confirm' AND s.confirmed_at IS NULL AND requested_at>?)
+      OR (m.event!='confirm' AND s.confirmed_at IS NOT NULL))`).bind(id,lease,Date.now()-48*hour).first<Outgoing & {attempts:number}>();
+    if(!job) {await env.DB.prepare('DELETE FROM mail WHERE id=? AND available=?').bind(id,lease).run();continue;}
     try {
-      await send(env,job);
-      await env.DB.prepare("UPDATE mail SET available=9007199254740991,body='',html='',subject='' WHERE id=? AND available=?").bind(job.id,lease).run();
+      const status=await send(env,job);
+      if(status==='quota' || status==='reserved') {
+        const until=Date.now()+30*60000;
+        await env.DB.batch([
+          env.DB.prepare('INSERT OR REPLACE INTO relay_pause VALUES(?,?)').bind(status==='quota'?'all':'alerts',until),
+          env.DB.prepare('UPDATE mail SET available=? WHERE id=? AND available=?').bind(until,id,lease)
+        ]);
+        break;
+      }
+      await env.DB.prepare("UPDATE mail SET available=9007199254740991,body='',html='',subject='',sent_at=? WHERE id=? AND available=?").bind(Date.now(),id,lease).run();
     } catch {
-      const delay = Math.min(24*hour, 900000 * 2**Math.min(job.attempts,7));
-      await env.DB.prepare('UPDATE mail SET available=? WHERE id=? AND available=?').bind(Date.now()+delay,job.id,lease).run();
+      const delay=Math.min(24*hour,60000*2**Math.min(job.attempts,10));
+      await env.DB.prepare('UPDATE mail SET available=? WHERE id=? AND available=?').bind(Date.now()+delay,id,lease).run();
     }
   }
 }

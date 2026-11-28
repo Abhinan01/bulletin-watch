@@ -1,8 +1,61 @@
 ---
 import Publication from '../layouts/Publication.astro';
 ---
-<Publication title="Manage email alerts"><article class="prose"><p class="eyebrow ink-red"><span class="rule"></span>Email alerts</p><h1 id="title">Manage your subscription</h1><p id="status" role="status">Open the private link in your Bulletin Watch email to manage your subscription.</p><button hidden class="action" id="action"></button><noscript>Enable JavaScript to use your private email link.</noscript><p><a href="/">Return to bulletin lookup</a></p></article></Publication>
+<Publication title="Manage email alerts"><article class="prose"><p class="eyebrow ink-red"><span class="rule"></span>Email alerts</p><h1 id="title">Manage your subscription</h1><p id="status" role="status">Open the private link in your Bulletin Watch email to manage your subscription.</p><button hidden class="action" id="action"></button>
+<form id="prefs" hidden>
+  <label for="pref-group">Preference group</label><select id="pref-group"><option value="family">Family-sponsored</option><option value="employment">Employment-based</option></select>
+  <label for="pref-category">Visa category</label><select id="pref-category"></select>
+  <label for="pref-mode">Chargeability selection</label><select id="pref-mode"><option value="country">Country or area</option><option value="column">Official chart column</option></select>
+  <label for="pref-area">Country, area or chart column</label><select id="pref-area"></select>
+  <label for="pref-path">Processing path</label><select id="pref-path"></select>
+  <button class="action" type="submit">Save preferences</button>
+  <button type="button" id="remove-all">Delete all my subscriptions</button><button hidden type="button" id="confirm-delete">Confirm permanent deletion</button>
+</form><noscript>Enable JavaScript to use your private email link.</noscript><p><a href="/">Return to bulletin lookup</a></p></article></Publication>
 <script>
+  import {categories,countries,currentMonth,paths,type Edition,type Group,type Selection} from '../lib/bulletin';
+  const form=document.querySelector<HTMLFormElement>('#prefs')!;
+  const field=(id:string)=>document.querySelector<HTMLSelectElement>('#pref-'+id)!;
+  let edition:Edition;
+  const options=(id:string,rows:string[][])=>field(id).replaceChildren(...rows.map(([v,label])=>new Option(label,v)));
+  const group=()=>field('group').value as Group;
+  function areas() {
+    const columns=new Set([...edition[group()].final.columns,...edition[group()].filing.columns]);
+    options('area',field('mode').value==='column'?[...columns].map(c=>[c,c]):[...countries].sort((a,b)=>a[1].localeCompare(b[1])));
+  }
+  function categoryOptions() { options('category',categories(edition,group()).map(c=>[c.id,c.id+' — '+c.name]));areas(); }
+  field('group').onchange=categoryOptions;field('mode').onchange=areas;
+  async function request(data:Record<string,unknown>) {
+    return fetch('/api/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,token})});
+  }
+  async function preferences() {
+    const opened=token;
+    try {
+      const [response,sources]=await Promise.all([request({action:'preferences'}),fetch('/api/bulletins')]);
+      if(!response.ok || !sources.ok) throw Error();
+      const selected=await response.json() as Selection;
+      const {editions}=await sources.json() as {editions:Edition[]};
+      if(token!==opened || action!=='preferences')return;
+      edition=editions.find(e=>e.month===currentMonth()) ?? editions.at(-1)!;
+      options('path',Object.entries(paths));
+      field('group').value=selected.pref_group;field('mode').value=selected.manual?'column':'country';
+      categoryOptions();field('area').value=selected.area;field('category').value=selected.category;field('path').value=selected.path;
+      form.hidden=false;status.textContent='Change the selection for this subscription.';
+    }catch{status.textContent='This private link is unavailable. Open the link in a recent alert.';}
+  }
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    try {
+      const res=await request({action:'update',month:edition.month,group:group(),category:field('category').value,
+        manual:field('mode').value==='column',area:field('area').value,path:field('path').value});
+      status.textContent=res.ok?'Preferences saved. Future alerts will use this selection.':res.status===409?'You already follow this row.':'Unable to save this selection.';
+    } catch{status.textContent='Unable to save preferences. Please try again.';}
+  };
+  const deletion=document.querySelector<HTMLButtonElement>('#confirm-delete')!;
+  document.querySelector<HTMLButtonElement>('#remove-all')!.onclick=()=>{deletion.hidden=false;deletion.focus();};
+  deletion.onclick=async()=>{
+    try { if(!(await request({action:'delete'})).ok) throw Error();form.hidden=true;status.textContent='All subscriptions and queued mail for this address have been deleted.'; }
+    catch{status.textContent='Unable to delete the subscriptions. Please try again.';}
+  };
   const btn = document.querySelector<HTMLButtonElement>('#action')!;
   const status = document.querySelector<HTMLElement>('#status')!;
   const heading = document.querySelector<HTMLElement>('#title')!;
@@ -10,6 +63,10 @@ import Publication from '../layouts/Publication.astro';
   function openLink() {
     [action,token] = location.hash.slice(1).split('/');
     history.replaceState(null,'',location.pathname);
+    form.hidden=true;deletion.hidden=true;
+    if(action==='preferences' && /^[0-9a-f]{64}$/.test(token)){
+      heading.textContent='Email preferences';btn.hidden=true;status.textContent='Loading your selection…';void preferences();return;
+    }
     const valid = ['confirm','unsubscribe'].includes(action) && /^[0-9a-f]{64}$/.test(token ?? '');
     btn.hidden = !valid;
     if (!valid) {

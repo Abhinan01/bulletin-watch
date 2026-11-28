@@ -37,7 +37,7 @@ export function renderAlert({edition:e,original,prior,selection:s,origin,token,c
   const rows=(['filing','final'] as const).map(k=>[chartNames[k],fullDate(previous?.[k].value),fullDate(facts[k].value),movement(previous?.[k].value,facts[k].value)]);
   const bothUnchanged=rows.every(r=>r[3]==='No change');
   const comparisonPeriod=correction?'in the correction':'since the previous month';
-  let changes=bothUnchanged?'neither cutoff moved '+comparisonPeriod:!previous?'the previous comparison is unavailable':rows.map(r=>r[0]+' '+(r[3]==='No change'?'was unchanged':r[3].toLowerCase())).join(' and ');
+  let changes=bothUnchanged?'neither cutoff moved '+comparisonPeriod:!previous?'the previous comparison is unavailable':rows.map(r=>r[0]+' '+(r[3]==='No change'?'stayed the same':r[3].toLowerCase())).join(' and ');
   if(correction && previous) {
     const affected=[];
     if(facts.filing.column!==previous.filing.column || facts.final.column!==previous.final.column) affected.push('the official column changed');
@@ -47,7 +47,7 @@ export function renderAlert({edition:e,original,prior,selection:s,origin,token,c
   }
   const decision=facts.kind?chartNames[facts.kind]:'unverified';
   if(followup) changes='USCIS announced '+decision+' and '+changes;
-  const sentence=(correction?'In the correction for ':'For ')+month+', '+country+' · '+s.category+', '+changes+'.';
+  const sentence=(correction?'In the correction for ':'For ')+month+' ('+s.category+', '+country+'), '+changes+'.';
   const prevMonthName=monthName(new Date(Date.UTC(+e.month.slice(0,4),+e.month.slice(5)-2,1)).toISOString().slice(0,7));
   const headings=['Chart',(correction?'Original · ':'Previous · ')+(correction?month:prevMonthName),(correction?'Corrected · ':'This month · ')+month,'Change'];
   const info=[

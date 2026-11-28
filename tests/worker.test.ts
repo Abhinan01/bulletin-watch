@@ -54,7 +54,7 @@ function database() {
     db.exec('BEGIN');
     try { const result=items.map(i=>i.run()); db.exec('COMMIT'); return result; }
     catch(e) {db.exec('ROLLBACK');throw e;}
-  }},MAIL_INBOX:'fixture@example.invalid',AGENTMAIL_API_KEY:'development fixture only',PUBLIC_ORIGIN:'https://example.example.workers.dev'} as unknown as Env;
+  }},MAIL_ENABLED:'true',MAILAPP_URL:'https://script.google.com/macros/s/example/exec',MAILAPP_SECRET:'development fixture only'.repeat(2),PUBLIC_ORIGIN:'https://example.example.workers.dev'} as unknown as Env;
   return {db,env};
 }
 test('confirmation, unchanged monthly alerts, corrections, retries, quota and unsubscribe',async(t)=>{
@@ -63,16 +63,16 @@ test('confirmation, unchanged monthly alerts, corrections, retries, quota and un
   await publish(env.DB,seed);
   const sub={month:'2026-11',email:'fixture@example.invalid',group:'family',category:'F1',area:'NP',manual:false,path:'tracking'};
   assert.equal(await subscribe({...sub,priority:'1980-04-05'},env),400);
-  assert.equal(await subscribe(sub,{...env,AGENTMAIL_API_KEY:undefined}),503);
+  assert.equal(await subscribe(sub,{...env,MAILAPP_SECRET:undefined}),503);
   assert.equal(await subscribe(sub,env),202);
   assert.equal(await subscribe(sub,env),202);
   assert.equal(db.prepare('SELECT COUNT(*) n FROM mail').get()?.n,1);
   const token=db.prepare('SELECT token FROM subscriptions').get()!.token as string;
-  assert.equal(await manage({action:'confirm',token},env),200);
   const sent:string[]=[];
   const transport=async (_env:Env,job:{body:string})=>{sent.push(job.body);};
   await deliver(env,transport);
   assert.equal(sent.length,1);
+  assert.equal(await manage({action:'confirm',token},env),200);
   // A newly published month must enqueue mail even when its dates are identical.
   const next=structuredClone(seed.editions[1]);
   next.month='2027-01'; next.source=next.source.replace('december-2026','january-2027');
@@ -88,7 +88,7 @@ test('confirmation, unchanged monthly alerts, corrections, retries, quota and un
   const changed=structuredClone(other);changed.family.final.rows.F1[0]='01JAN20';
   await publish(env.DB,{checkedAt:'2026-12-17T18:00:00Z',editions:[seed.editions[1],changed]});
   await expandRevision(env); await expandRevision(env);
-  db.exec('UPDATE daily_usage SET sends=90');
+  await deliver(env,async()=> 'reserved');
   await deliver(env,transport); assert.equal(sent.length,2);
   t.mock.timers.tick(86400000);await deliver(env,transport);
   assert.match(sent[2],/correction/i); assert.match(sent[2],/1 January 2020/);

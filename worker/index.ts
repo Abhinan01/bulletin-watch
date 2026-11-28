@@ -39,6 +39,11 @@ export default {
       let body;
       try { body = JSON.parse(bytes); } catch { return reply(400); }
       if (!body || typeof body !== 'object' || Array.isArray(body)) return reply(400);
+      if(url.pathname==='/api/manage' && body.action==='preferences') {
+        if(Object.keys(body).length!==2 || typeof body.token!=='string' || !/^[a-f0-9]{64}$/.test(body.token)) return reply(400);
+        const selected=await env.DB.prepare('SELECT pref_group,category,area,manual,path FROM subscriptions WHERE token=? AND confirmed_at IS NOT NULL').bind(body.token).first();
+        return selected?reply(200,selected):reply(410);
+      }
       if (url.pathname === '/api/manage') return reply(await manage(body,env));
       const code = await subscribe(body,env);
       if (code === 202) ctx.waitUntil(deliver(env));
@@ -49,6 +54,7 @@ export default {
     try { await refresh(env); }
     finally {
       if (new Date(event.scheduledTime).getUTCMinutes()===0) {
+        await env.DB.prepare('DELETE FROM mail WHERE sent_at IS NOT NULL AND sent_at<?').bind(Date.now()-30*86400000).run();
         await env.DB.prepare('DELETE FROM subscriptions WHERE confirmed_at IS NULL AND requested_at<?').bind(Date.now()-48*3600000).run();
       }
       await expandRevision(env);

@@ -3,7 +3,7 @@ import { publicationWrites } from '../src/lib/publication-update.ts';
 import seed from '../src/data/verified.json' with { type: 'json' };
 import { paths } from '../src/lib/bulletin.ts';
 import type { Edition, Group, Publication } from '../src/lib/bulletin.ts';
-export interface Env { DB: D1Database; ASSETS: Fetcher; AGENTMAIL_API_KEY?: string; MAIL_INBOX?: string; PUBLIC_ORIGIN?: string }
+export interface Env { DB: D1Database; ASSETS: Fetcher; MAILAPP_SECRET?: string; MAILAPP_URL?: string; MAIL_ENABLED?:string; PUBLIC_ORIGIN?: string }
 export interface Subscriber {
   id: number; email: string; pref_group: Group; category: string; area: string;
   manual: number; path: keyof typeof paths; token: string; confirmed_at: number | null;
@@ -29,15 +29,15 @@ export async function publish(db: D1Database, next: Publication) {
 export async function expandRevision(env: Env) {
   const r = await env.DB.prepare('SELECT * FROM revisions WHERE done=0 ORDER BY id LIMIT 1').first<{id:number;edition:string;previous:string|null;cursor:number;created:number;prior_month:string|null;checked_at:string|null}>();
   if (!r) return;
-  const { results } = await env.DB.prepare('SELECT * FROM subscriptions WHERE id>? AND confirmed_at<=? ORDER BY id LIMIT 20').bind(r.cursor,r.created).all<Subscriber>();
+  const { results } = await env.DB.prepare('SELECT * FROM subscriptions WHERE id>? AND confirmed_at<=? AND changed_at<=? ORDER BY id LIMIT 20').bind(r.cursor,r.created,r.created).all<Subscriber>();
   const e: Edition = JSON.parse(r.edition);
   const old = r.previous ? JSON.parse(r.previous) : undefined;
   const jobs = [];
   for (const s of results) {
     const mail=renderAlert({edition:e,original:old,prior:r.prior_month ? JSON.parse(r.prior_month) : undefined,selection:s,
       origin:env.PUBLIC_ORIGIN!,token:s.token,checkedAt:r.checked_at ?? new Date(r.created).toISOString()});
-    if (mail) jobs.push(env.DB.prepare('INSERT OR IGNORE INTO mail(subscriber,event,subject,body,html) SELECT id,?,?,?,? FROM subscriptions WHERE id=?')
-      .bind('revision-' + r.id, mail.subject, mail.body, mail.html, s.id));
+    if (mail) jobs.push(env.DB.prepare('INSERT OR IGNORE INTO mail(subscriber,event,subject,body,html) SELECT id,?,?,?,? FROM subscriptions WHERE id=? AND changed_at<=?')
+      .bind('revision-' + r.id, mail.subject, mail.body, mail.html, s.id,r.created));
   }
   jobs.push(env.DB.prepare('UPDATE revisions SET cursor=?,done=? WHERE id=? AND cursor=?')
     .bind(results.at(-1)?.id ?? r.cursor, Number(results.length < 20), r.id, r.cursor));
