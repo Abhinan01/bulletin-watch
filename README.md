@@ -85,6 +85,12 @@ npm run bulletin:import -- --index /path/to/index.html \
   --uscis /path/to/uscis.html --checked-at "$CHECKED_AT"
 ```
 
+To apply only verified USCIS chart choices from saved official HTML, use the command below. This retains the State Department chart data and its verification time.
+
+```sh
+npm run bulletin:import -- --uscis-only --uscis /path/to/uscis.html --checked-at "$CHECKED_AT"
+```
+
 **Pause all outgoing email.** Set `MAIL_ENABLED` to `"false"` in `.pilot.wrangler.jsonc` and run `npm run deploy`. That pauses confirmations, management messages and alerts while keeping lookup and valid unsubscribe links available. A message already in flight may finish. MailApp exhaustion queues work for retry and reserves its last ten available slots for confirmation and management messages. Ambiguous send outcomes stay held.
 
 **Pause public access and the schedule.** Use the checked-in disabled configuration to remove both triggers. It points to the existing Bulletin Watch account and Worker. For a new account use an equivalent paused copy of its own config. Public links are unavailable while paused. The operator should handle urgent removal requests and review cleanup during a long pause.

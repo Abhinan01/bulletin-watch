@@ -1,6 +1,6 @@
 # Pilot verification
 
-Checked November 27, 2026 with Node 24, Wrangler 4.169.0 and Chrome. The public workers.dev route and minute trigger were paused before tests. Deploying the updated Worker and migrating production subscriptions require operator approval.
+Pre-launch check on November 27, 2026 with Node 24, Wrangler 4.169.0 and Chrome. The public workers.dev route and minute trigger were paused before tests. Deploying the updated Worker and migrating production subscriptions require operator approval.
 
 | Check | Result |
 | --- | --- |
@@ -14,7 +14,7 @@ Checked November 27, 2026 with Node 24, Wrangler 4.169.0 and Chrome. The public 
 | Email preview | Rendered at 375px with images disabled. The markup contained both chart dates, the verified sample USCIS cutoff, source links, and management links. |
 | Public pause | Cloudflare reported no public route or cron changes remaining to apply, and the public URL returned HTTP 404. |
 
-The automated suite uses a test inbox in memory, an isolated database and a simulated Google relay. Browser requests stayed local. No live emails were sent. Production D1 has not been migrated. Agency automation remains off pending the [access review](../LAUNCH.md#agency-data-and-access).
+The automated suite uses a test inbox in memory, an isolated database and a simulated Google relay. Browser requests stayed local. No live emails were sent. Production D1 remained on the previous schema during this pre-launch test. Agency automation remains off pending the [access review](../LAUNCH.md#agency-data-and-access).
 
 ## Screenshots
 
