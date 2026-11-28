@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --paper: #faf8f2;
   --ink: #272622;
   --muted: #625e57;
@@ -23,26 +23,25 @@
 }
 /* Keep the engraved cover in burgundy in both editions. Paper, references and
    entry fields each have their own tone so fine rules can stay understated. */
-@media screen and (prefers-color-scheme: dark) {
+@supports (color: light-dark(white, black)) {
   :root {
-    color-scheme: dark;
-    --paper: #181818;
-    --ink: #f0e9df;
-    --muted: #bfb5aa;
-    --wine: #e1a3af;
-    --rule: #504941;
-    --field: #282523;
-    --field-edge: #82796e;
-    --selected: #422e32;
-    --reference: #2d2925;
-    --row-paper: #302a28;
-    --notice: #373027;
-    --verified: #b4c3a9;
-    --verified-dot: #9aaa91;
-    --focus: #96ced2;
-    --button-ink: #301e23;
-    --button-hover: #efb7c1;
-    --cover: #492a34;
+    --paper: light-dark(#faf8f2, #181818);
+    --ink: light-dark(#272622, #f0e9df);
+    --muted: light-dark(#625e57, #bfb5aa);
+    --wine: light-dark(#692d3d, #e1a3af);
+    --rule: light-dark(#d1ccc0, #504941);
+    --field: light-dark(#fffdf8, #282523);
+    --field-edge: light-dark(#8c857a, #82796e);
+    --selected: light-dark(#f3e8e8, #422e32);
+    --reference: light-dark(#f0ede4, #2d2925);
+    --row-paper: light-dark(#f5f2e9, #302a28);
+    --notice: light-dark(#f4ece0, #373027);
+    --verified: light-dark(#414e40, #b4c3a9);
+    --verified-dot: light-dark(#5c7357, #9aaa91);
+    --focus: light-dark(#126d85, #96ced2);
+    --button-ink: light-dark(#fffaf4, #301e23);
+    --button-hover: light-dark(#50212e, #efb7c1);
+    --cover: light-dark(#602b39, #492a34);
   }
 }
 :root[data-theme="light"] { color-scheme: light }
@@ -156,8 +155,13 @@ footer a { margin-left: auto }
 .prose p { margin-bottom: .65rem }
 .prose a+p { margin-top: 1rem }
 .prose .intro { font-size: 1.14rem }
+.theme-control { display: flex; align-items: center; gap: .45rem; border-left: 1px solid var(--rule); padding-left: 1.15rem }
+.theme-control label { font-size: .78rem; font-weight: 500; color: var(--muted); margin: 0 }
+.theme-control select { width: auto; min-height: 2.15rem; padding: .25rem .3rem; font-size: .86rem; background: var(--paper); color: var(--ink) }
 @media (max-width: 53rem) {
-  .mast-inner { flex-wrap: wrap; gap: .6rem .8rem; padding-top: 1rem }
+  .mast-inner { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .6rem .8rem; padding-top: 1rem }
+  .mast-inner nav { grid-row: 2; grid-column: 1 / -1; margin: 0; min-height: 2.5rem }
+  .theme-control { justify-self: end; grid-column: 2; grid-row: 1; border: 0; padding: 0 }
 }
 @media (max-width: 48rem) {
   .lookup-layout { grid-template-columns: minmax(0,1fr); gap: 2rem; margin-top: 1.6rem }
@@ -167,10 +171,10 @@ footer a { margin-left: auto }
 }
 @media (max-width: 37rem) {
   .shell { width: calc(100% - 2rem) }
-  .mast-inner { display: block; padding-top: .9rem }
+  .mast-inner { padding-top: .9rem }
   .brand { font-size: clamp(1.45rem,8vw,2rem); gap: .55rem; }
   .paper-mark { width: 1.45rem; height: 1.65rem }
-  nav { gap: 1.4rem; margin: .65rem 0 0; flex-wrap: wrap }
+  nav { gap: 1.4rem; margin-top: .65rem; flex-wrap: wrap }
   nav a { padding: .35rem 0 .45rem }
   .edition-bar { gap: .5rem; padding: .9rem 0 .7rem }
   #edition-switch button { padding: .35rem .55rem }
@@ -186,12 +190,17 @@ footer a { margin-left: auto }
   .email-line { flex-direction: column }
   footer a { margin-left: 0 }
 }
+@media (max-width: 24rem) {
+  .theme-control { flex-direction: column; align-items: flex-start; gap: 0 }
+}
 @media (max-width: 23rem) {
   .segments,.date-grid { grid-template-columns: minmax(0,1fr) }
   .date-grid>div+div { padding: .6rem 0 0; border: 0 }
   .engraving { display: none }
 }
 @media (max-width: 18rem) {
+  .mast-inner { grid-template-columns: 1fr; gap: .35rem }
+  .theme-control { grid-column: 1; grid-row: 3; justify-self: start; flex-direction: row; align-items: center; gap: .45rem; margin-bottom: .4rem }
 
   .brand { white-space: normal; font-size: 1.55rem }
   .paper-mark { flex: none }
@@ -203,3 +212,5 @@ footer a { margin-left: auto }
   .eyebrow { letter-spacing: .07em }
   .lookup,footer,.prose { overflow-wrap: anywhere }
 }
+
+@media print { :root, :root[data-theme] { color-scheme: light } .theme-control { display: none } }
