@@ -60,6 +60,7 @@ function database() {
 test('confirmation, unchanged monthly alerts, corrections, retries, quota and unsubscribe',async(t)=>{
   t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-28T12:00:00Z')});
   const {env,db}=database();
+  await publish(env.DB,seed);
   const sub={month:'2026-11',email:'fixture@example.invalid',group:'family',category:'F1',area:'NP',manual:false,path:'tracking'};
   assert.equal(await subscribe({...sub,priority:'1980-04-05'},env),400);
   assert.equal(await subscribe(sub,{...env,AGENTMAIL_API_KEY:undefined}),503);

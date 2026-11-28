@@ -1,3 +1,4 @@
+import { sourceReader } from './http.ts';
 import { fetchPublication } from './source.ts';
 import { expandRevision, latest, publish } from './store.ts';
 import type { Env } from './store.ts';
@@ -9,10 +10,10 @@ function reply(code: number, data: unknown = {}) {
 async function refresh(env: Env) {
   const now = Date.now();
   const lease = await env.DB.prepare(`INSERT INTO source_check VALUES(1,?,'checking') ON CONFLICT(id) DO UPDATE
-    SET attempted_at=excluded.attempted_at,outcome='checking' WHERE source_check.attempted_at<?`).bind(now,now-900000).run();
+    SET attempted_at=excluded.attempted_at,outcome='checking' WHERE source_check.attempted_at<? AND (source_check.outcome!='checking' OR source_check.attempted_at<?)`).bind(now,now-55000,now-180000).run();
   if (!lease.meta.changes) return;
   try {
-    await publish(env.DB,await fetchPublication());
+    await publish(env.DB,await fetchPublication(await latest(env.DB),await sourceReader(env.DB)));
     await env.DB.prepare("UPDATE source_check SET outcome='verified' WHERE attempted_at=?").bind(now).run();
   } catch (error) {
     const reason = error instanceof Error ? error.message.slice(0,120) : 'Source check failed';
@@ -26,8 +27,6 @@ export default {
     try {
       if (url.pathname === '/api/bulletins' && request.method === 'GET') {
         const current = await latest(env.DB);
-        const hasSnapshot = await env.DB.prepare('SELECT 1 FROM publication WHERE id=1').first();
-        if (!hasSnapshot || Date.now()-Date.parse(current.checkedAt)>6*3600000) ctx.waitUntil(refresh(env));
         return reply(200,{...current, emailEnabled: mailReady(env)});
       }
       if (!['/api/subscribe','/api/manage'].includes(url.pathname)) return reply(404);
@@ -47,14 +46,13 @@ export default {
     } catch { return reply(503); }
   },
   async scheduled(event: ScheduledController, env: Env) {
-    if (event.cron === '3 */6 * * *') {
-      await refresh(env);
-    } else {
-      await env.DB.batch([
-        env.DB.prepare('DELETE FROM subscriptions WHERE confirmed_at IS NULL AND requested_at<?').bind(Date.now()-48*3600000),
-        env.DB.prepare('DELETE FROM daily_usage WHERE day<?').bind(new Date(Date.now()-7*86400000).toISOString().slice(0,10))
-      ]);
-      if (mailReady(env)) { await expandRevision(env); await deliver(env); }
+    try { await refresh(env); }
+    finally {
+      if (new Date(event.scheduledTime).getUTCMinutes()===0) {
+        await env.DB.prepare('DELETE FROM subscriptions WHERE confirmed_at IS NULL AND requested_at<?').bind(Date.now()-48*3600000).run();
+      }
+      await expandRevision(env);
+      await deliver(env);
     }
   }
 } satisfies ExportedHandler<Env>;

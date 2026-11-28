@@ -1,0 +1,72 @@
+import robotsParser from 'robots-parser';
+import type { Reader } from './source.ts';
+
+const agent='BulletinWatch';
+const origins=['https://travel.state.gov','https://www.uscis.gov'];
+interface Cached {url:string;body:string;etag:string|null;modified:string|null;valid_until:number}
+export function retryTime(header:string|null,now:number,minimum:number) {
+  const until = header && /^\d+$/.test(header) ? now+Number(header)*1000 : Date.parse(header ?? '');
+  return Math.max(now+minimum,Number.isFinite(until)?until:0);
+}
+async function limitedText(response:Response) {
+  const reader=response.body?.getReader();
+  if (!reader) throw Error('Empty official response');
+  const decoder=new TextDecoder();
+  let size=0, result='';
+  for (;;) {
+    const part=await reader.read();
+    if(part.done) return result+decoder.decode();
+    size+=part.value.length;
+    if(size>750000) {await reader.cancel();throw Error('Official page exceeds size limit');}
+    result+=decoder.decode(part.value,{stream:true});
+  }
+}
+export async function sourceReader(db:D1Database) {
+  const cached=new Map((await db.prepare('SELECT * FROM http_cache').all<Cached>()).results.map(r=>[r.url,r]));
+  const backoff=new Map((await db.prepare('SELECT * FROM host_backoff').all<{origin:string;until_ms:number}>()).results.map(r=>[r.origin,r.until_ms]));
+  const memo=new Map<string,{html:string;url:string}>();
+  async function readUrl(url:string,redirects=0):Promise<{html:string;url:string}> {
+    const address=new URL(url), origin=address.origin;
+    if(!origins.includes(origin) || redirects>4 || address.username || address.password) throw Error('Unsupported source redirect');
+    if(memo.has(url)) return memo.get(url)!;
+    const now=Date.now(), old=cached.get(url), robots=address.pathname==='/robots.txt';
+    if(old && old.valid_until>now) return {html:old.body,url};
+    if((backoff.get(origin) ?? 0)>now) throw Error('Source waiting for retry');
+    async function defer(until:number) {
+      backoff.set(origin,until);
+      await db.prepare('INSERT INTO host_backoff VALUES(?,?) ON CONFLICT(origin) DO UPDATE SET until_ms=max(until_ms,excluded.until_ms)').bind(origin,until).run();
+    }
+    if(!robots) {
+      const rulesUrl=origin+'/robots.txt';
+      const rules=robotsParser(rulesUrl,(await readUrl(rulesUrl)).html);
+      if(rules.isAllowed(url,agent)===false) throw Error('Source access disallowed');
+      const delay=rules.getCrawlDelay(agent);
+      if(delay && delay>0) await defer(Date.now()+delay*1000);
+    }
+    const headers=new Headers({'User-Agent':'BulletinWatch/1.0 (+https://bulletin-watch.bulletin-watch.workers.dev/sources/)','Accept':robots?'text/plain':'text/html'});
+    if(old?.etag) headers.set('If-None-Match',old.etag);
+    if(old?.modified) headers.set('If-Modified-Since',old.modified);
+    const response=await fetch(url,{headers,redirect:'manual',signal:AbortSignal.timeout(8000)});
+    if([301,302,303,307,308].includes(response.status)) {
+      const location=response.headers.get('Location');
+      if(!location) throw Error('Incomplete official redirect');
+      return readUrl(new URL(location,url).href,redirects+1);
+    }
+    const absent=robots && [404,410].includes(response.status);
+    if(response.status!==304 && !response.ok && !absent) {
+      await defer(retryTime(response.headers.get('Retry-After'),now,response.status===403?21600000:60000));
+      throw Error('Official source HTTP '+response.status);
+    }
+    if(response.status===304 && !old) throw Error('No validated response for 304');
+    if(response.ok && !robots && !response.headers.get('Content-Type')?.includes('text/html')) throw Error('Unexpected official document type');
+    const html=response.status===304 ? old!.body : absent ? '' : await limitedText(response);
+    if(!robots && /<title[^>]*>\s*(?:access denied|just a moment|request rejected)/i.test(html)) throw Error('Official source unavailable');
+    const etag=response.headers.get('ETag') ?? (response.status===304?old?.etag:null) ?? null;
+    const modified=response.headers.get('Last-Modified') ?? (response.status===304?old?.modified:null) ?? null;
+    if(robots || html!==old?.body || etag!==old?.etag || modified!==old?.modified) {
+      await db.prepare('INSERT OR REPLACE INTO http_cache VALUES(?,?,?,?,?)').bind(url,html,etag,modified,robots?now+3600000:0).run();
+    }
+    const doc={html,url};memo.set(url,doc);return doc;
+  }
+  return readUrl as Reader;
+}

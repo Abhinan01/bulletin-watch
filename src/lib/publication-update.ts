@@ -1,3 +1,4 @@
+import { editionFacts } from './changes.ts';
 import type { Publication } from './bulletin.ts';
 export interface Write { sql:string; values:(string|number|null)[] }
 // The Worker and operator importer share a compare-and-swap on the previous
@@ -7,10 +8,13 @@ export function publicationWrites(previous:Publication, next:Publication, bundle
   const writes: Write[] = [];
   for (const edition of next.editions) {
     const old = previous.editions.find(e => e.month === edition.month);
-    if (JSON.stringify(edition) === JSON.stringify(old)) continue;
+    if (old && editionFacts(edition)===editionFacts(old)) continue;
+    const date=new Date(edition.month+'-01T12:00:00Z');
+    date.setUTCMonth(date.getUTCMonth()-1);
+    const prior=[...next.editions,...previous.editions].find(e=>e.month===date.toISOString().slice(0,7));
     writes.push({
-      sql: 'INSERT INTO revisions(month,edition,previous,created) SELECT ?,?,?,? WHERE COALESCE((SELECT checked_at FROM publication WHERE id=1),?)=?',
-      values:[edition.month,JSON.stringify(edition),old ? JSON.stringify(old):null,now,bundledTime,previous.checkedAt]
+      sql: 'INSERT INTO revisions(month,edition,previous,created,prior_month,checked_at) SELECT ?,?,?,?,?,? WHERE COALESCE((SELECT checked_at FROM publication WHERE id=1),?)=?',
+      values:[edition.month,JSON.stringify(edition),old ? JSON.stringify(old):null,now,prior ? JSON.stringify(prior) : null,next.checkedAt,bundledTime,previous.checkedAt]
     });
   }
   writes.push({

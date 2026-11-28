@@ -1,3 +1,4 @@
+import { eventFor } from '../src/lib/changes.ts';
 import { publicationWrites } from '../src/lib/publication-update.ts';
 import seed from '../src/data/verified.json' with { type: 'json' };
 import { displayCutoff, monthName, paths, readCell, uscisUrl } from '../src/lib/bulletin.ts';
@@ -10,9 +11,17 @@ export interface Subscriber {
 export const initial: Publication = seed;
 export async function latest(db: D1Database): Promise<Publication> {
   const payload = await db.prepare('SELECT payload FROM publication WHERE id=1').first<string>('payload');
-  return payload ? JSON.parse(payload) : initial;
+  if (!payload) return initial;
+  const data:Publication=JSON.parse(payload);
+  if (data.checkedAt===initial.checkedAt) for(const e of data.editions) {
+    const seedEdition=initial.editions.find(row=>row.month===e.month);
+    e.notes ??= seedEdition?.notes;
+  }
+  return data;
 }
 export async function publish(db: D1Database, next: Publication) {
+  const baseline=await db.prepare('INSERT OR IGNORE INTO publication VALUES(1,?,?)').bind(next.checkedAt,JSON.stringify(next)).run();
+  if(baseline.meta.changes) return;
   const previous = await latest(db);
   const writes = publicationWrites(previous,next,initial.checkedAt);
   if (writes.length) await db.batch(writes.map(w => db.prepare(w.sql).bind(...w.values)));
@@ -25,7 +34,7 @@ function rowDetails(e: Edition, s: Subscriber) {
 }
 export function alert(e: Edition, old: Edition | undefined, s: Subscriber, origin: string) {
   const rows = rowDetails(e,s);
-  if (old && JSON.stringify(rows) === JSON.stringify(rowDetails(old,s))) return;
+  if (!eventFor(e,old,s)) return;
   const heading = (old ? 'Updated cutoffs' : 'New monthly bulletin') + ' · ' + monthName(e.month);
   const instruction = s.path === 'adjustment' ? 'Check the filing chart designated by USCIS for this month: ' + uscisUrl : s.path === 'consular' ? 'Follow National Visa Center instructions before submitting documents.' : '';
   const lines = [heading, s.category, 'Dates for Filing · ' + rows[0].join(' · '), 'Final Action Dates · ' + rows[1].join(' · '),
