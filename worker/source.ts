@@ -1,7 +1,7 @@
 import { category, currentMonth, fallbackColumn, indexUrl, isoCutoff, monthName, normalize } from '../src/lib/bulletin.ts';
 import type { Chart, Edition, Group, Kind, Publication } from '../src/lib/bulletin.ts';
 
-import { plain, bulletinNotes, parseChoices, uscisMonthlyLink } from './guidance.ts';
+import { plain, bulletinNotes, parseUscisGuidance, uscisMonthlyLink } from './guidance.ts';
 import { uscisUrl } from '../src/lib/bulletin.ts';
 export function discover(html: string, now: Date) {
   const current = currentMonth(now);
@@ -58,7 +58,7 @@ async function officialHtml(url:string) {
 }
 export async function fetchPublication(previous?:Publication, read:Reader=officialHtml, now=new Date()):Promise<Publication> {
   const checkedAt=now.toISOString();
-  let editions=previous?.editions.map(e=>({...e,verifiedAt:e.verifiedAt ?? previous.checkedAt})) ?? [];
+  let editions:Edition[]=previous?.editions.map(e=>({...e,verifiedAt:e.verifiedAt ?? previous.checkedAt,uscisPending:undefined})) ?? [];
   let dosChecked=false;
   try {
     const refs=discover((await read(indexUrl)).html,now);
@@ -77,8 +77,10 @@ export async function fetchPublication(previous?:Publication, read:Reader=offici
       const link=uscisMonthlyLink(index.html,e.month,index.url);
       let source=index;
       if(link) { try { source=await read(link); } catch { /* The index may contain its own decision. */ } }
-      const choices=parseChoices(source.html,e.month,source.url,checkedAt);
-      if(Object.keys(choices).length) { e.uscis={...e.uscis,...choices};choicesChecked=true; }
+      const {choices,pending}=parseUscisGuidance(source.html,e.month,source.url,checkedAt);
+      e.uscisPending=pending;
+      if(Object.keys(choices).length) e.uscis={...e.uscis,...choices};
+      if(Object.keys(choices).length || Object.keys(pending).length) choicesChecked=true;
     }
   } catch { /* An unavailable USCIS page never changes a DOS cutoff. */ }
   if (!editions.length || !dosChecked && !choicesChecked) throw Error('No official source verified');

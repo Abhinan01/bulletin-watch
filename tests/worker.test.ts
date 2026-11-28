@@ -78,7 +78,7 @@ test('confirmation, unchanged monthly alerts, corrections, retries, quota and un
   next.month='2027-01'; next.source=next.source.replace('december-2026','january-2027');
   await publish(env.DB,{checkedAt:'2026-12-15T18:00:00Z',editions:[seed.editions[1],next]});
   await expandRevision(env);
-  await deliver(env,async()=>{throw Error('simulated mail outage');});
+  await deliver(env,async()=> 'retry');
   await deliver(env,transport); assert.equal(sent.length,1);
   t.mock.timers.tick(16*60000); await deliver(env,transport);
   assert.match(sent[1],/January 2027/); assert.match(sent[1],/1 February 2021/); assert.match(sent[1],/earlier/);
@@ -178,5 +178,26 @@ test('official requests use validators, respect robots rules and stop on Retry-A
   const count=calls.length;
   await assert.rejects((await sourceReader(env.DB))(origin+'/other'));
   assert.equal(calls.length,count);
+  db.close();
+});
+
+test('ambiguous sends are held and an expired dispatch lease never resends',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-28T12:00:00Z')});
+  const {db,env}=database();
+  await publish(env.DB,seed);
+  const selection={month:'2026-11',group:'employment',category:'EB-2',area:'NP',manual:false,path:'adjustment'};
+  await subscribe({...selection,email:'unknown@example.invalid'},env);
+  let attempts=0;
+  await deliver(env,async()=>{attempts++;throw Error('connection dropped after POST');});
+  const outcome=db.prepare('SELECT sent_at,body,delivery_uncertain_at FROM mail').get()!;
+  assert.equal(outcome.body,'');
+  assert(!outcome.sent_at);
+  assert(outcome.delivery_uncertain_at);
+  await subscribe({...selection,email:'interrupted@example.invalid'},env);
+  db.prepare("UPDATE mail SET available=?,delivery_started_at=? WHERE delivery_uncertain_at IS NULL").run(Date.now()+300000,Date.now());
+  t.mock.timers.tick(300001);
+  await deliver(env,async()=>{attempts++;});
+  assert.equal(attempts,1);
+  assert.equal(db.prepare('SELECT count(*) AS count FROM mail WHERE delivery_uncertain_at IS NOT NULL').get()?.count,2);
   db.close();
 });

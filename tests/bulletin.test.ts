@@ -28,6 +28,7 @@ test('matches distinct employment rows across differences in official wording', 
 test('priority date must strictly precede the cutoff and C and U retain their meanings', () => {
   assert.match(compareDate('01FEB21', '2021-02-01'), /on or after/);
   assert.match(compareDate('01FEB21', '2021-01-31'), /earlier/);
+  assert.match(compareDate('01FEB21', '2021-02-02'), /on or after/);
   assert.equal(displayCutoff('U'), 'Unavailable');
   assert.equal(displayCutoff('C'), 'Current');
   assert.equal(isoCutoff('31FEB24'), undefined);

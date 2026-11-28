@@ -30,7 +30,7 @@ export async function subscribe(body: Record<string, unknown>, env: Env) {
       WHERE confirmed_at IS NULL AND requested_at<?`)
       .bind(email,group,category,area,Number(manual),path,token,now,now-hour,email,now-hour,now-hour),
     env.DB.prepare(`INSERT INTO mail(subscriber,event,subject,body) SELECT id,'confirm',?,? FROM subscriptions WHERE token=?
-      ON CONFLICT(subscriber,event) DO UPDATE SET body=excluded.body,available=0,attempts=0,delivery_key=NULL,sent_at=NULL`)
+      ON CONFLICT(subscriber,event) DO UPDATE SET body=excluded.body,available=0,attempts=0,delivery_key=NULL,sent_at=NULL,delivery_uncertain_at=NULL,delivery_started_at=NULL`)
       .bind('Confirm your Bulletin Watch subscription',bodyText,token)
   ]);
   if (!changes[0].meta.changes) {
@@ -77,13 +77,16 @@ export async function manage(body: Record<string,unknown>, env: Env) {
 export async function deliver(env:Env,send:Transport=sendMail) {
   if(!mailReady(env)) return;
   const now=Date.now();
+  // An expired lease with a dispatch marker could have reached MailApp.
+  await env.DB.prepare("UPDATE mail SET available=9007199254740991,body='',html='',subject='',delivery_uncertain_at=?,delivery_started_at=NULL WHERE delivery_started_at IS NOT NULL AND available<=?")
+    .bind(now,now).run();
   const {results}=await env.DB.prepare(`SELECT m.id,(m.event!='confirm' AND m.html='') AS legacy FROM mail m WHERE m.available<=? AND NOT EXISTS(
     SELECT 1 FROM relay_pause WHERE until_ms>? AND (kind='all' OR m.event!='confirm'))
     ORDER BY (m.event='confirm') DESC,m.id LIMIT 3`).bind(now,now).all<{id:number;legacy:number}>();
   for(const {id,legacy} of results) {
     const lease=Date.now()+300000;
-    const claimed=await env.DB.prepare('UPDATE mail SET available=?,attempts=attempts+1,delivery_key=COALESCE(delivery_key,?) WHERE id=? AND available<=?')
-      .bind(lease,crypto.randomUUID(),id,Date.now()).run();
+    const claimed=await env.DB.prepare('UPDATE mail SET available=?,attempts=attempts+1,delivery_key=COALESCE(delivery_key,?),delivery_started_at=? WHERE id=? AND available<=? AND delivery_started_at IS NULL')
+      .bind(lease,crypto.randomUUID(),Date.now(),id,Date.now()).run();
     if(!claimed.meta.changes) continue;
     if(legacy) await upgradeQueuedAlert(env,id);
     // Read the current payload and confirmation state only after claiming the job.
@@ -91,20 +94,28 @@ export async function deliver(env:Env,send:Transport=sendMail) {
       WHERE m.id=? AND m.available=? AND ((m.event='confirm' AND s.confirmed_at IS NULL AND requested_at>?)
       OR (m.event!='confirm' AND s.confirmed_at IS NOT NULL))`).bind(id,lease,Date.now()-48*hour).first<Outgoing & {attempts:number}>();
     if(!job) {await env.DB.prepare('DELETE FROM mail WHERE id=? AND available=?').bind(id,lease).run();continue;}
-    try {
-      const status=await send(env,job);
-      if(status==='quota' || status==='reserved') {
-        const until=Date.now()+30*60000;
-        await env.DB.batch([
-          env.DB.prepare('INSERT OR REPLACE INTO relay_pause VALUES(?,?)').bind(status==='quota'?'all':'alerts',until),
-          env.DB.prepare('UPDATE mail SET available=? WHERE id=? AND available=?').bind(until,id,lease)
-        ]);
-        break;
-      }
-      await env.DB.prepare("UPDATE mail SET available=9007199254740991,body='',html='',subject='',sent_at=? WHERE id=? AND available=?").bind(Date.now(),id,lease).run();
-    } catch {
-      const delay=Math.min(24*hour,60000*2**Math.min(job.attempts,10));
-      await env.DB.prepare('UPDATE mail SET available=? WHERE id=? AND available=?').bind(Date.now()+delay,id,lease).run();
+    // Only an explicit pre-send reply can be retried. A timeout, broken
+    // response, or interrupted MailApp send leaves delivery in doubt.
+    const status=await send(env,job).catch(()=>'uncertain' as const);
+    if(status==='quota' || status==='reserved') {
+      const until=Date.now()+30*60000;
+      await env.DB.batch([
+        env.DB.prepare('INSERT OR REPLACE INTO relay_pause VALUES(?,?)').bind(status==='quota'?'all':'alerts',until),
+        env.DB.prepare('UPDATE mail SET available=?,delivery_started_at=NULL WHERE id=? AND available=?').bind(until,id,lease)
+      ]);
+      break;
     }
+    if(status==='retry') {
+      const delay=Math.min(24*hour,60000*2**Math.min(job.attempts,10));
+      await env.DB.prepare('UPDATE mail SET available=?,delivery_started_at=NULL WHERE id=? AND available=?').bind(Date.now()+delay,id,lease).run();
+      continue;
+    }
+    if(status==='uncertain') {
+      await env.DB.prepare("UPDATE mail SET available=9007199254740991,body='',html='',subject='',delivery_uncertain_at=?,delivery_started_at=NULL WHERE id=? AND available=?")
+        .bind(Date.now(),id,lease).run();
+      continue;
+    }
+    await env.DB.prepare("UPDATE mail SET available=9007199254740991,body='',html='',subject='',sent_at=?,delivery_started_at=NULL WHERE id=? AND available=?")
+      .bind(Date.now(),id,lease).run();
   }
 }

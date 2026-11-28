@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import seed from '../src/data/verified.json' with {type:'json'};
-import { parseChoices } from '../worker/guidance.ts';
+import { parseUscisGuidance } from '../worker/guidance.ts';
 import { uscisUrl } from '../src/lib/bulletin.ts';
 import { discover, parseEdition } from '../worker/source.ts';
 import { publicationWrites } from '../src/lib/publication-update.ts';
@@ -34,8 +34,9 @@ function query(sql: string) {
 const previousData = query('SELECT payload FROM publication WHERE id=1')[0]?.payload;
 const previous = previousData ? JSON.parse(previousData) : seed;
 if (!values.bundled) for(const e of next.editions) {
-  const checked=parseChoices(values.uscis?readFileSync(values.uscis,'utf8'):'',e.month,uscisUrl,next.checkedAt);
-  e.uscis={...previous.editions.find((old:typeof e)=>old.month===e.month)?.uscis,...checked};
+  const {choices,pending}=parseUscisGuidance(values.uscis?readFileSync(values.uscis,'utf8'):'',e.month,uscisUrl,next.checkedAt);
+  e.uscis={...previous.editions.find((old:typeof e)=>old.month===e.month)?.uscis,...choices};
+  e.uscisPending=pending;
   e.verifiedAt=next.checkedAt;
 }
 const history=query('SELECT edition FROM edition_history ORDER BY month DESC LIMIT 3').map((r:{edition:string})=>JSON.parse(r.edition));

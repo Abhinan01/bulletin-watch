@@ -3,7 +3,8 @@ export type Kind = 'filing' | 'final';
 export interface Chart { columns: string[]; rows: Record<string, string[]> }
 export interface BulletinNote { category: string; text: string; column?: string }
 export interface FilingChoice { chart: Kind; source: string; verifiedAt: string; overrides?: Record<string,Kind>; currentOrLaterFinal?: boolean }
-export interface Edition { verifiedAt?: string; notes?: BulletinNote[]; uscis?: Partial<Record<Group,FilingChoice>>; month: string; source: string; family: Record<Kind, Chart>; employment: Record<Kind, Chart> }
+export interface SourceVerification { source: string; verifiedAt: string }
+export interface Edition { uscisPending?: Partial<Record<Group,SourceVerification>>; verifiedAt?: string; notes?: BulletinNote[]; uscis?: Partial<Record<Group,FilingChoice>>; month: string; source: string; family: Record<Kind, Chart>; employment: Record<Kind, Chart> }
 export interface Publication { checkedAt: string; editions: Edition[] }
 export const indexUrl = 'https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html';
 export const uscisUrl = 'https://www.uscis.gov/visabulletininfo';

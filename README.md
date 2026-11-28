@@ -59,7 +59,13 @@ npm test
 npm run deploy
 ```
 
-Deployment checks types, builds static assets, applies remote migrations, then publishes the Worker and its minute trigger. To pause sends, change `MAIL_ENABLED` to `"false"` and run `npm run deploy` again. This also pauses new signups. Existing subscriptions and queued alerts persist, and polling continues. The pilot reserves the last ten available daily recipients for confirmations and retries after quota returns. A provider crash between sending and saving its receipt can cause a repeat. Free plan limits can delay delivery.
+Deployment checks types, builds static assets, applies remote migrations, then publishes the Worker and its minute trigger. To pause sends, change `MAIL_ENABLED` to `"false"` and run `npm run deploy` again. This also pauses new signups. Existing subscriptions and queued alerts persist, and polling continues. The pilot reserves the last ten available daily recipients for confirmations and retries after quota returns. An ambiguous MailApp result or interrupted dispatch is held without an automatic resend. The Worker clears its payload and records the uncertain outcome for up to 30 days. To see the count without reading subscribers, run the command below. A subscriber can request a new confirmation from the form if their first does not arrive. Free plan limits can delay delivery.
+
+```sh
+npx wrangler d1 execute DB --remote --command "SELECT COUNT(*) FROM mail WHERE delivery_uncertain_at IS NOT NULL"
+```
+
+For an existing MailApp deployment, update **Deploy → Manage deployments → Edit → New version** after saving the updated `Code.gs`. This keeps the `/exec` URL. The Worker also holds ambiguous outcomes when connected to the earlier relay.
 
 ## Privacy and launch review
 

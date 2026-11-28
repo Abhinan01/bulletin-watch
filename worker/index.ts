@@ -55,7 +55,7 @@ export default {
     try { await refresh(env); }
     finally {
       if (new Date(event.scheduledTime).getUTCMinutes()===0) {
-        await env.DB.prepare('DELETE FROM mail WHERE sent_at IS NOT NULL AND sent_at<?').bind(Date.now()-30*86400000).run();
+        await env.DB.prepare('DELETE FROM mail WHERE COALESCE(sent_at,delivery_uncertain_at)<?').bind(Date.now()-30*86400000).run();
         await env.DB.prepare('DELETE FROM subscriptions WHERE confirmed_at IS NULL AND requested_at<?').bind(Date.now()-48*3600000).run();
       }
       await expandRevision(env);

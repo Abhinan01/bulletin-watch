@@ -4,7 +4,7 @@ EXAMPLE DATA · Local email preview
 
 What changed for my selection?
 
-For July 2030 (EB-2, Nepal), Dates for Filing moved forward 14 days and Final Action Dates stayed the same.
+The State Department published the July 2030 bulletin for EB-2 · Nepal, and Dates for Filing moved forward 14 days and Final Action Dates stayed the same.
 
 Bulletin month: July 2030
 Visa category: EB-2 · Advanced degrees or exceptional ability
@@ -16,14 +16,16 @@ Chart | Previous · June 2030 | This month · July 2030 | Change
 Dates for Filing | 17 June 2024 | 1 July 2024 | Moved forward 14 days
 Final Action Dates | 1 May 2024 | 1 May 2024 | No change
 
+C means Current, with no dated cutoff. U means Unavailable, with no visa numbers authorized for the entry. When an entry has a date, your priority date must be strictly earlier than the cutoff to meet the date comparison. The same date and later dates do not meet it.
+
 USCIS filing chart for July 2030: Dates for Filing · Your category cutoff: 1 July 2024.
 
-For a dated cutoff, compare whether your priority date is earlier than the listed date.
+USCIS designates the adjustment-of-status filing chart each month for the employment-based preference group.
 
 State Department verified Sat, 15 Jun 2030 14:00:00 UTC
 USCIS verified Sat, 15 Jun 2030 14:05:00 UTC
 
-Official Visa Bulletin: https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html
-USCIS filing charts: https://www.uscis.gov/visabulletininfo
+Official State Department Visa Bulletin: https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html
+Official USCIS filing charts: https://www.uscis.gov/visabulletininfo
 Manage preferences: https://example.invalid/manage/#preferences/local-example
 Unsubscribe: https://example.invalid/manage/#unsubscribe/local-example

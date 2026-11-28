@@ -1,4 +1,4 @@
-import { monthName, type BulletinNote, type FilingChoice, type Group } from '../src/lib/bulletin.ts';
+import { monthName, normalize, type BulletinNote, type FilingChoice, type Group, type SourceVerification } from '../src/lib/bulletin.ts';
 
 export function plain(html: string) {
   return html.replace(/<!--[\s\S]*?-->/g,'').replace(/<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>/gi,' ')
@@ -37,23 +37,37 @@ export function uscisMonthlyLink(html:string,month:string,source:string) {
         /when-to-file|adjustment-of-status-filing-chart/.test(url.pathname) && url.href!==source) return url.href;
   }
 }
-export function parseChoices(html:string,month:string,source:string,verifiedAt:string) {
-  const result: Partial<Record<Group,FilingChoice>> = {};
+export function parseUscisGuidance(html:string,month:string,source:string,verifiedAt:string) {
+  const choices: Partial<Record<Group,FilingChoice>> = {};
+  const pending: Partial<Record<Group,SourceVerification>> = {};
   const blocks=[...html.matchAll(blockPattern)].map(m=>plain(m[2]));
   const target=monthName(month).toLowerCase();
-  const namedMonth=/\b(?:January|February|March|April|May|June|July|August|September|October|November|December) 20\d\d\b/i;
+  const namedMonth=/\b(?:January|February|March|April|May|June|July|August|September|October|November|December) 20\d\d\b/gi;
   let period='', group:Group|undefined;
   const exceptionPeriods=new Set<string>();
   const statements: Record<Group,string[]>={family:[],employment:[]};
   for (const block of blocks) {
-    const date=block.match(namedMonth)?.[0].toLowerCase();
-    if (date && /filing charts|when to file|visa bulletin for/i.test(block) && !/must use|may use/i.test(block)) { period=date; group=undefined; }
-    if (/current/i.test(block) && /final action dates/i.test(block) && /later than/i.test(block) && /dates for filing/i.test(block) && /may (?:file|use)/i.test(block)) {
-      exceptionPeriods.add(date ?? period);
+    const dates=[...new Set(block.toLowerCase().match(namedMonth) ?? [])];
+    if(dates.length>1) continue;
+    const date=dates[0];
+    const family=/family.sponsored/i.test(block), employment=/employment.based/i.test(block);
+    const directGroup:Group|undefined=family===employment?undefined:family?'family':'employment';
+    const pendingText=/(?:has not yet (?:confirmed|announced|determined|designated|selected)|(?:chart (?:choice|selection|determination)|filing charts?).{0,35}(?:pending|has not yet been (?:announced|determined|confirmed)))/i.test(block) &&
+      /(?:which chart|filing chart|chart (?:choice|selection|determination))/i.test(block);
+    if (date && /filing charts|when to file|visa bulletin for/i.test(block) && !/must use|may use/i.test(block) && !pendingText) {
+      period=date;
+      group=undefined;
+    }
+    if (directGroup && /for (?:all )?(?:family.sponsored|employment.based)/i.test(block)) group=directGroup;
+    const applicableGroups:Group[]=directGroup?[directGroup]:family&&employment?['family','employment']:group?[group]:['family','employment'];
+    if ((date ?? period)===target && pendingText) {
+      for(const preferenceGroup of applicableGroups) pending[preferenceGroup]={source,verifiedAt};
       continue;
     }
-    if (/for (?:all )?family.sponsored/i.test(block)) group='family';
-    if (/for (?:all )?employment.based/i.test(block)) group='employment';
+    if (/current/i.test(block) && /final action dates/i.test(block) && /later than/i.test(block) && /dates for filing/i.test(block) && /may (?:file|use)/i.test(block)) {
+      for(const preferenceGroup of directGroup?[directGroup]:['family','employment']) exceptionPeriods.add((date ?? period)+'/'+preferenceGroup);
+      continue;
+    }
     if (group && (date ?? period)===target && /must use|may use|except|however/i.test(block)) statements[group].push(block);
   }
   for (const g of ['family','employment'] as const) {
@@ -66,12 +80,21 @@ export function parseChoices(html:string,month:string,source:string,verifiedAt:s
     const decision:FilingChoice={chart:kind(base[0][1]),source,verifiedAt};
     const exception=/(?:except(?:ion)?(?: for)?|however|but)\b/i.test(text);
     if (exception || base.length>1) {
-      const specific=/\b(F1|F2A|F2B|F3|F4|EB-[1-4])\b[^.!?]{0,160}?(?:must|may) use (?:the )?(Final Action Dates|Dates for Filing) chart/i.exec(text);
-      if (specific && base.length<=2) decision.overrides={[specific[1].toUpperCase()]:kind(specific[2])};
-      else continue; // Ambiguous exception: preserve the previous verified decision.
+      const categories=['F1','F2A','F2B','F3','F4','EB-1','EB-2','EB-3 Other Workers','EB-3','EB-4 Religious Workers','EB-4',
+        'EB-5 Unreserved','EB-5 Rural','EB-5 High Unemployment','EB-5 Infrastructure'];
+      const pattern=new RegExp('(?:except(?: for)?|however,?)\\s+('+categories.join('|')+')\\s+(?:applicants?\\s+)?(?:must|may) use (?:the )?(Final Action Dates|Dates for Filing) chart(?=[.!]|$)','gi');
+      const matched=[...text.matchAll(pattern)];
+      if (matched.length!==1 || base.length>2) continue;
+      const [ , row, chart ]=matched[0];
+      const category=categories.find(c=>normalize(c)===normalize(row))!;
+      decision.overrides={[category]:kind(chart)};
     }
-    decision.currentOrLaterFinal=exceptionPeriods.has('') || exceptionPeriods.has(target);
-    result[g]=decision;
+    decision.currentOrLaterFinal=exceptionPeriods.has('/'+g) || exceptionPeriods.has(target+'/'+g);
+    choices[g]=decision;
+    delete pending[g];
   }
-  return result;
+  return {choices,pending};
+}
+export function parseChoices(html:string,month:string,source:string,verifiedAt:string) {
+  return parseUscisGuidance(html,month,source,verifiedAt).choices;
 }
