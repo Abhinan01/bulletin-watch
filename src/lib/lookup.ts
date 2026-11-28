@@ -229,7 +229,7 @@ el('signup').addEventListener('submit', async event => {
       email: requestedEmail, month, group, category: s.category, area: s.area, manual, path: s.path, acceptedTermsVersion: TERMS_VERSION
     }) });
     if (response.status === 202) {
-      el('signup-status').textContent = 'If this request can be processed, check your inbox for a confirmation or management link. Wait an hour before requesting another.';
+      el('signup-status').textContent = 'If this request can be processed, check your inbox for a confirmation or management link. If you don’t see it, check your spam or junk folder. Wait an hour before requesting another.';
       if (email.value === requestedEmail) email.value = '';
     } else if (response.status === 400) {
       el('signup-status').textContent = 'Check your email address and selection. If you still cannot sign up, refresh the page and review the latest terms.';

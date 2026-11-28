@@ -30,7 +30,7 @@ import Publication from '../layouts/Publication.astro';
     try {
       const res=await fetch('/api/manage',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({action:'request',email:input.value})});
-      recoverStatus.textContent=res.ok?'If a link can be sent, check your inbox. Wait an hour before requesting another.':'Email requests are unavailable right now.';
+      recoverStatus.textContent=res.ok?'If a link can be sent, check your inbox. If you don’t see it, check your spam or junk folder. Wait an hour before requesting another.':'Email requests are unavailable right now.';
       if(res.ok) recover.reset();
     } catch{recoverStatus.textContent='Could not reach the email service. Please try again.';}
     finally{button.disabled=false;}
