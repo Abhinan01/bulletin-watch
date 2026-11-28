@@ -261,7 +261,22 @@
             ]
           }
         }
-      }
+      },
+      "verifiedAt": "2026-11-28T02:03:25Z",
+      "notes": [
+        {
+          "category": "F2A",
+          "text": "F2A numbers exempt from the per-country limit cover priority dates before 22 April 2026 for all countries. Numbers subject to the limit cover dates from 22 April 2026 through the day before 22 October 2026 outside Mexico. All F2A numbers for Mexico are exempt."
+        },
+        {
+          "category": "EB-3 Other Workers",
+          "text": "The fiscal year 2027 Other Workers allocation includes an approximately 150-number reduction under NACARA."
+        },
+        {
+          "category": "EB-4",
+          "text": "The fiscal year 2024 National Defense Authorization Act may affect certain current or former U.S. government employees abroad and certain surviving spouses and children. This provision excludes the specified SQ and SI cases."
+        }
+      ]
     },
     {
       "month": "2026-12",
@@ -523,7 +538,26 @@
             ]
           }
         }
-      }
+      },
+      "verifiedAt": "2026-11-28T02:03:25Z",
+      "notes": [
+        {
+          "category": "F2A",
+          "text": "F2A numbers exempt from the per-country limit cover priority dates before 22 May 2026 for all countries. Numbers subject to the limit cover dates from 22 May 2026 through the day before 22 November 2026 outside Mexico. All F2A numbers for Mexico are exempt."
+        },
+        {
+          "category": "EB-3 Other Workers",
+          "text": "The fiscal year 2027 Other Workers allocation includes an approximately 150-number reduction under NACARA."
+        },
+        {
+          "category": "EB-4",
+          "text": "The fiscal year 2024 National Defense Authorization Act may affect certain current or former U.S. government employees abroad and certain surviving spouses and children. This provision excludes the specified SQ and SI cases."
+        },
+        {
+          "category": "EB-4 Religious Workers",
+          "text": "The published SR authorization bars overseas issuance and final adjustment action after midnight on 10 December 2026 unless extended. The bulletin also limits visa validity and admission under this provision to 10 December."
+        }
+      ]
     }
   ]
 }

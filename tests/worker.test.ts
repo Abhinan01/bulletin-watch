@@ -30,7 +30,8 @@ test('official index links roll over the year and the parser rejects incomplete 
   for (const e of seed.editions) {
     const html=fixture(e);
     const result=parseEdition(html,e.month,e.source);
-    assert.deepEqual(JSON.parse(JSON.stringify(result)), e);
+    assert.deepEqual(JSON.parse(JSON.stringify(result.family)),e.family);
+    assert.deepEqual(JSON.parse(JSON.stringify(result.employment)),e.employment);
     assert.throws(()=>parseEdition(html.replace('22JAN21','31FEB24'),e.month,e.source));
     assert.throws(()=>parseEdition(html.replace('F2B','F1'),e.month,e.source));
     assert.throws(()=>parseEdition(html,'2027-01',e.source));

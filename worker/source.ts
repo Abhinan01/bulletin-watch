@@ -1,11 +1,8 @@
 import { category, currentMonth, fallbackColumn, indexUrl, isoCutoff, monthName, normalize } from '../src/lib/bulletin.ts';
 import type { Chart, Edition, Group, Kind, Publication } from '../src/lib/bulletin.ts';
 
-function plain(html: string) {
-  return html.replace(/<!--[\s\S]*?-->/g, '').replace(/<(?:br\b[^>]*|\/p|\/div)>/gi, ' ')
-    .replace(/<[^>]*>/g, '').replace(/&nbsp;|&#160;|&#xa0;/gi, ' ').replace(/&amp;/g, '&')
-    .replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').replace(/([A-Za-z])-\s+(?=[A-Za-z])/g, '$1-').trim();
-}
+import { plain, bulletinNotes, parseChoices, uscisMonthlyLink } from './guidance.ts';
+import { uscisUrl } from '../src/lib/bulletin.ts';
 export function discover(html: string, now: Date) {
   const current = currentMonth(now);
   const next = new Date(current + '-01T12:00:00Z');
@@ -51,15 +48,39 @@ export function parseEdition(html: string, month: string, source: string): Editi
     parsed[group][kind] = { columns, rows };
   }
   if (![parsed.family, parsed.employment].every(g => g.filing && g.final)) throw Error('Incomplete bulletin');
-  return { month, source, ...parsed };
+  return { month, source, notes:bulletinNotes(html), ...parsed };
 }
-async function officialHtml(url: string) {
-  const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000), headers: { Accept: 'text/html' } });
-  if (!response.ok || !response.headers.get('Content-Type')?.includes('text/html')) throw Error('Official source returned ' + response.status + ' for ' + url.split('/').at(-1));
-  return response.text();
+export type Reader = (url:string)=>Promise<{html:string;url:string}>;
+async function officialHtml(url:string) {
+  const res=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(10000)});
+  if(!res.ok) throw Error('Official source unavailable');
+  return {html:await res.text(),url};
 }
-export async function fetchPublication(): Promise<Publication> {
-  const refs = discover(await officialHtml(indexUrl), new Date());
-  const editions = await Promise.all(refs.map(async r => parseEdition(await officialHtml(r.source), r.month, r.source)));
-  return { checkedAt: new Date().toISOString(), editions };
+export async function fetchPublication(previous?:Publication, read:Reader=officialHtml, now=new Date()):Promise<Publication> {
+  const checkedAt=now.toISOString();
+  let editions=previous?.editions.map(e=>({...e,verifiedAt:e.verifiedAt ?? previous.checkedAt})) ?? [];
+  let dosChecked=false;
+  try {
+    const refs=discover((await read(indexUrl)).html,now);
+    const verified=[];
+    for(const ref of refs) {
+      const e=parseEdition((await read(ref.source)).html,ref.month,ref.source);
+      const old=editions.find(x=>x.month===e.month);
+      verified.push({...e,verifiedAt:checkedAt,uscis:old?.uscis});
+    }
+    editions=verified; dosChecked=true;
+  } catch { /* Keep the complete last verified DOS snapshot. */ }
+  let choicesChecked=false;
+  try {
+    const index=await read(uscisUrl);
+    for(const e of editions) {
+      const link=uscisMonthlyLink(index.html,e.month,index.url);
+      let source=index;
+      if(link) { try { source=await read(link); } catch { /* The index may contain its own decision. */ } }
+      const choices=parseChoices(source.html,e.month,source.url,checkedAt);
+      if(Object.keys(choices).length) { e.uscis={...e.uscis,...choices};choicesChecked=true; }
+    }
+  } catch { /* An unavailable USCIS page never changes a DOS cutoff. */ }
+  if (!editions.length || !dosChecked && !choicesChecked) throw Error('No official source verified');
+  return {checkedAt,editions};
 }

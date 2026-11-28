@@ -1,5 +1,5 @@
 import seed from '../data/verified.json';
-import { categories, checkTime, compareDate, countries, currentMonth, displayCutoff, editionStatus, monthName, normalize, readCell, uscisUrl } from './bulletin';
+import { selectionFacts, chartNames, categories, checkTime, compareDate, countries, currentMonth, displayCutoff, editionStatus, monthName, normalize, readCell, uscisUrl } from './bulletin';
 import type { Group, Publication } from './bulletin';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -51,11 +51,14 @@ function renderRow() {
   el('summary').textContent = id + ' · ' + name;
   el('preview-month').textContent = monthName(month, true);
   const path = select('path').value;
-  const note = path === 'adjustment' ? 'Check which chart USCIS permits for filing this month.' : path === 'consular' ? 'Wait for instructions from the National Visa Center before submitting documents.' : '';
-  const special = id === 'EB-4 Religious Workers' ? ' Check this bulletin’s religious-worker expiration notes before relying on the chart.' : '';
-  el('path-note').textContent = (note + special).trim();
+  const facts=selectionFacts(e,{pref_group:group,category:id,area:value,manual:Number(manual),path:path as 'adjustment'|'consular'|'tracking'});
+  const details:string[]=[];
+  if(path==='adjustment') details.push(facts.kind ? 'USCIS filing chart for '+monthName(month)+' · '+chartNames[facts.kind]+' · Your category cutoff: '+displayCutoff(facts.cutoff)+'. Verified '+checkTime(facts.decision!.verifiedAt)+'.' : 'USCIS filing chart for '+monthName(month)+': unverified.');
+  if(facts.exception) details.push(facts.exception);
+  details.push(...(facts.notes ?? ['Row footnotes have not been verified for this edition.']));
+  el('path-note').textContent=details.join(' ');
   const pathSource = el<HTMLAnchorElement>('path-source');
-  pathSource.href = path === 'adjustment' ? uscisUrl : '/guide/';
+  pathSource.href = path === 'adjustment' ? facts.decision?.source ?? uscisUrl : '/guide/';
   pathSource.textContent = path === 'adjustment' ? 'USCIS filing charts ↗' : 'Reading guide';
   el<HTMLAnchorElement>('row-source').href = e.source;
   el<HTMLButtonElement>('signup-button').disabled = !emailEnabled || !filing.value || !final.value || editionStatus(month) === 'Archived';
@@ -73,9 +76,9 @@ function renderEdition() {
   el('edition-kicker').textContent = editionStatus(month) + ' visa bulletin';
   el('edition-title').textContent = monthName(month);
   el<HTMLAnchorElement>('official').href = e.source;
-  el('checked').textContent = checkTime(publication.checkedAt);
-  el<HTMLTimeElement>('checked').dateTime = publication.checkedAt;
-  el('stale').hidden = editionStatus(month) !== 'Archived' && Date.now() - Date.parse(publication.checkedAt) < 48 * 3600000;
+  el('checked').textContent = checkTime(e.verifiedAt ?? publication.checkedAt);
+  el<HTMLTimeElement>('checked').dateTime = e.verifiedAt ?? publication.checkedAt;
+  el('stale').hidden = editionStatus(month) !== 'Archived' && Date.now() - Date.parse(e.verifiedAt ?? publication.checkedAt) < 48 * 3600000;
   updateFields();
 }
 function closeList() {

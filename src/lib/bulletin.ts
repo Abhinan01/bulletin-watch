@@ -1,7 +1,9 @@
 export type Group = 'family' | 'employment';
 export type Kind = 'filing' | 'final';
 export interface Chart { columns: string[]; rows: Record<string, string[]> }
-export interface Edition { month: string; source: string; family: Record<Kind, Chart>; employment: Record<Kind, Chart> }
+export interface BulletinNote { category: string; text: string; column?: string }
+export interface FilingChoice { chart: Kind; source: string; verifiedAt: string; overrides?: Record<string,Kind>; currentOrLaterFinal?: boolean }
+export interface Edition { verifiedAt?: string; notes?: BulletinNote[]; uscis?: Partial<Record<Group,FilingChoice>>; month: string; source: string; family: Record<Kind, Chart>; employment: Record<Kind, Chart> }
 export interface Publication { checkedAt: string; editions: Edition[] }
 export const indexUrl = 'https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html';
 export const uscisUrl = 'https://www.uscis.gov/visabulletininfo';
@@ -93,4 +95,23 @@ export function editionStatus(month: string) {
 }
 export function checkTime(time: string) {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York', timeZoneName: 'short' }).format(new Date(time));
+}
+
+export const chartNames = { filing:'Dates for Filing', final:'Final Action Dates' };
+export interface Selection { pref_group: Group; category: string; area: string; manual: number; path: keyof typeof paths }
+export function selectionFacts(e: Edition, s: Selection) {
+  const chart = e[s.pref_group];
+  const filing = readCell(chart.filing,s.category,s.area,!!s.manual);
+  const final = readCell(chart.final,s.category,s.area,!!s.manual);
+  const decision = s.path === 'adjustment' ? e.uscis?.[s.pref_group] : undefined;
+  let kind = decision?.overrides?.[s.category] ?? decision?.chart;
+  let exception = '';
+  if (decision?.overrides?.[s.category]) exception = 'USCIS specifies ' + chartNames[kind!] + ' for ' + s.category + '.';
+  if (decision?.currentOrLaterFinal && kind === 'filing' && final.value && filing.value &&
+      (final.value === 'C' || (isoCutoff(final.value) ?? '') > (isoCutoff(filing.value) ?? '') && filing.value !== 'C')) {
+    kind = 'final';
+    exception = 'USCIS’s current or later Final Action Dates exception applies to this row.';
+  }
+  const notes = e.notes?.filter(n => n.category === s.category && (!n.column || n.column === final.column)).map(n => n.text);
+  return {filing,final,kind,exception,notes,decision,cutoff:kind === 'final' ? final.value : kind === 'filing' ? filing.value : undefined};
 }
