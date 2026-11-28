@@ -1,12 +1,14 @@
 import { renderAlert } from '../src/lib/email.ts';
+import { eventFor } from '../src/lib/changes.ts';
 import { publicationWrites } from '../src/lib/publication-update.ts';
 import seed from '../src/data/verified.json' with { type: 'json' };
 import { paths } from '../src/lib/bulletin.ts';
+import type { OperatorConfig } from './operator.ts';
 import type { Group, Publication } from '../src/lib/bulletin.ts';
-export interface Env { DB: D1Database; ASSETS: Fetcher; MAILAPP_SECRET?: string; MAILAPP_URL?: string; MAIL_ENABLED?:string; PUBLIC_ORIGIN?: string }
+export interface Env extends OperatorConfig { DB: D1Database; ASSETS: Fetcher; MAILAPP_SECRET?: string; MAILAPP_URL?: string; MAIL_ENABLED?:string; PUBLIC_ORIGIN?: string; PUBLIC_ENABLED?:string; CHECK_STATE?:string; CHECK_USCIS?:string }
 export interface Subscriber {
   id: number; email: string; pref_group: Group; category: string; area: string;
-  manual: number; path: keyof typeof paths; token: string; confirmed_at: number | null;
+  manual: number; path: keyof typeof paths; confirmed_at: number | null; requested_at: number;
 }
 export const initial: Publication = seed;
 export async function latest(db: D1Database): Promise<Publication> {
@@ -27,34 +29,26 @@ export async function publish(db: D1Database, next: Publication, observed?:Publi
   const writes = publicationWrites(previous,next,initial.checkedAt,Date.now(),archive.results.map(r=>JSON.parse(r.edition)));
   if (writes.length) await db.batch(writes.map(w => db.prepare(w.sql).bind(...w.values)));
 }
+type RevisionSelection = Pick<Subscriber,'id'|'pref_group'|'category'|'area'|'manual'|'path'>;
 interface Revision {id:number;edition:string;previous:string|null;cursor:number;created:number;prior_month:string|null;checked_at:string|null}
-function messageForRevision(r:Revision, s:Subscriber, origin:string) {
+function revisionEmail(r:Revision, s:Subscriber, origin:string, token:string) {
   return renderAlert({edition:JSON.parse(r.edition),original:r.previous ? JSON.parse(r.previous):undefined,
-    prior:r.prior_month ? JSON.parse(r.prior_month):undefined,selection:s,origin,token:s.token,
+    prior:r.prior_month ? JSON.parse(r.prior_month):undefined,selection:s,origin,token,
     checkedAt:r.checked_at ?? new Date(r.created).toISOString()});
 }
-// Upgrade pending alerts from the plain-text-only outbox when the pilot takes over.
-export async function upgradeQueuedAlert(env:Env,id:number) {
-  const revision=await env.DB.prepare(`SELECT r.* FROM revisions r JOIN mail m ON m.event='revision-' || r.id
-    WHERE m.id=? AND m.html='' AND m.body!=''`).bind(id).first<Revision>();
-  if(!revision) return;
-  const subscriber=await env.DB.prepare('SELECT s.* FROM subscriptions s JOIN mail m ON m.subscriber=s.id WHERE m.id=?').bind(id).first<Subscriber>();
-  if(!subscriber) return;
-  const message=messageForRevision(revision,subscriber,env.PUBLIC_ORIGIN!);
-  if(message) await env.DB.prepare("UPDATE mail SET subject=?,body=?,html=? WHERE id=? AND subscriber=? AND html=''")
-    .bind(message.subject,message.body,message.html,id,subscriber.id).run();
-  else await env.DB.prepare('DELETE FROM mail WHERE id=? AND subscriber=?').bind(id,subscriber.id).run();
+export async function renderQueuedAlert(env:Env,event:string,subscriber:Subscriber,token:string) {
+  const id=Number(event.match(/^revision-(\d+)$/)?.[1]);
+  if(!Number.isInteger(id)) return;
+  const revision=await env.DB.prepare('SELECT * FROM revisions WHERE id=?').bind(id).first<Revision>();
+  return revision && revisionEmail(revision,subscriber,env.PUBLIC_ORIGIN!,token);
 }
 export async function expandRevision(env: Env) {
   const r = await env.DB.prepare('SELECT * FROM revisions WHERE done=0 ORDER BY id LIMIT 1').first<Revision>();
   if (!r) return;
-  const { results } = await env.DB.prepare('SELECT * FROM subscriptions WHERE id>? AND confirmed_at<=? AND changed_at<=? ORDER BY id LIMIT 20').bind(r.cursor,r.created,r.created).all<Subscriber>();
-  const jobs = [];
-  for (const s of results) {
-    const mail=messageForRevision(r,s,env.PUBLIC_ORIGIN!);
-    if (mail) jobs.push(env.DB.prepare('INSERT OR IGNORE INTO mail(subscriber,event,subject,body,html) SELECT id,?,?,?,? FROM subscriptions WHERE id=? AND token=? AND confirmed_at<=? AND changed_at<=?')
-      .bind('revision-' + r.id, mail.subject, mail.body, mail.html, s.id,s.token,r.created,r.created));
-  }
+  const { results } = await env.DB.prepare('SELECT id,pref_group,category,area,manual,path FROM subscriptions WHERE id>? AND confirmed_at<=? AND changed_at<=? ORDER BY id LIMIT 20').bind(r.cursor,r.created,r.created).all<RevisionSelection>();
+  const current=JSON.parse(r.edition), previous=r.previous ? JSON.parse(r.previous) : undefined;
+  const jobs = results.filter(s=>eventFor(current,previous,s)).map(s=>env.DB.prepare('INSERT OR IGNORE INTO mail(subscriber,event) SELECT id,? FROM subscriptions WHERE id=? AND confirmed_at<=? AND changed_at<=?')
+    .bind('revision-'+r.id,s.id,r.created,r.created));
   jobs.push(env.DB.prepare('UPDATE revisions SET cursor=?,done=? WHERE id=? AND cursor=?')
     .bind(results.at(-1)?.id ?? r.cursor, Number(results.length < 20), r.id, r.cursor));
   await env.DB.batch(jobs);

@@ -149,6 +149,7 @@ button:disabled { opacity: .65; cursor: default }
 footer { border-top: 1px solid var(--rule); padding: 1.1rem 0 1.75rem; gap: .9rem; flex-wrap: wrap; font-size: .82rem; color: var(--muted) }
 .footer-brand { font: bold 1.15rem var(--serif); color: var(--ink); letter-spacing: -.05em }
 footer a { margin-left: auto }
+footer a + a { margin-left: 0 }
 .prose { max-width: 45rem; padding: 3rem 0 4rem }
 .prose h1 { margin-bottom: 1.3rem; font-size: clamp(2.5rem,5vw,3.7rem) }
 .prose h2 { margin: 1.6rem 0 .4rem; font-size: 1.7rem; line-height: 1.2 }

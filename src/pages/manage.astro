@@ -2,6 +2,12 @@
 import Publication from '../layouts/Publication.astro';
 ---
 <Publication title="Manage email alerts"><article class="prose"><p class="eyebrow ink-red"><span class="rule"></span>Email alerts</p><h1 id="title">Manage your subscription</h1><p id="status" role="status">Open the private link in your Bulletin Watch email to manage your subscription.</p><button hidden class="action" id="action"></button>
+<form id="recover" method="post" action="/api/manage">
+  <label for="recover-email">Email address used for alerts</label>
+  <div class="email-line"><input id="recover-email" type="email" autocomplete="email" required maxlength="254" />
+  <button type="submit" class="action">Email me a management link</button></div>
+  <p id="recover-status" role="status"></p>
+</form>
 <form id="prefs" hidden>
   <label for="pref-group">Preference group</label><select id="pref-group"><option value="family">Family-sponsored</option><option value="employment">Employment-based</option></select>
   <label for="pref-category">Visa category</label><select id="pref-category"></select>
@@ -9,10 +15,26 @@ import Publication from '../layouts/Publication.astro';
   <label for="pref-area">Country, area or chart column</label><select id="pref-area"></select>
   <label for="pref-path">Processing path</label><select id="pref-path"></select>
   <button class="action" type="submit">Save preferences</button>
+  <button type="button" id="unsubscribe-here">Unsubscribe from this row</button>
   <button type="button" id="remove-all">Delete all my subscriptions</button><button hidden type="button" id="confirm-delete">Confirm permanent deletion</button>
 </form><noscript>Enable JavaScript to use your private email link.</noscript><p><a href="/">Return to bulletin lookup</a></p></article></Publication>
 <script>
   import {categories,countries,currentMonth,paths,type Edition,type Group,type Selection} from '../lib/bulletin';
+  const recover=document.querySelector<HTMLFormElement>('#recover')!;
+  const recoverStatus=document.querySelector<HTMLElement>('#recover-status')!;
+  recover.onsubmit=async event=>{
+    event.preventDefault();
+    const input=document.querySelector<HTMLInputElement>('#recover-email')!;
+    const button=recover.querySelector('button')!;
+    button.disabled=true;
+    try {
+      const res=await fetch('/api/manage',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({action:'request',email:input.value})});
+      recoverStatus.textContent=res.ok?'If a link can be sent, check your inbox. Wait an hour before requesting another.':'Email requests are unavailable right now.';
+      if(res.ok) recover.reset();
+    } catch{recoverStatus.textContent='Could not reach the email service. Please try again.';}
+    finally{button.disabled=false;}
+  };
   const form=document.querySelector<HTMLFormElement>('#prefs')!;
   const field=(id:string)=>document.querySelector<HTMLSelectElement>('#pref-'+id)!;
   let edition:Edition;
@@ -40,7 +62,7 @@ import Publication from '../layouts/Publication.astro';
       field('group').value=selected.pref_group;field('mode').value=selected.manual?'column':'country';
       categoryOptions();field('area').value=selected.area;field('category').value=selected.category;field('path').value=selected.path;
       form.hidden=false;status.textContent='Change the selection for this subscription.';
-    }catch{status.textContent='This private link is unavailable. Open the link in a recent alert.';}
+    }catch{status.textContent='This private link is unavailable. Request a new link or open a recent alert.';}
   }
   form.onsubmit=async event=>{
     event.preventDefault();
@@ -49,6 +71,13 @@ import Publication from '../layouts/Publication.astro';
         manual:field('mode').value==='column',area:field('area').value,path:field('path').value});
       status.textContent=res.ok?'Preferences saved. Future alerts will use this selection.':res.status===409?'You already follow this row.':'Unable to save this selection.';
     } catch{status.textContent='Unable to save preferences. Please try again.';}
+  };
+  document.querySelector<HTMLButtonElement>('#unsubscribe-here')!.onclick=async()=>{
+    try {
+      const res=await request({action:'unsubscribe'});
+      if(!res.ok) throw Error();
+      form.hidden=true;status.textContent='You are unsubscribed from this row.';
+    } catch {status.textContent='This link may have expired. Request a new email link to unsubscribe.';}
   };
   const deletion=document.querySelector<HTMLButtonElement>('#confirm-delete')!;
   document.querySelector<HTMLButtonElement>('#remove-all')!.onclick=()=>{deletion.hidden=false;deletion.focus();};
@@ -64,6 +93,7 @@ import Publication from '../layouts/Publication.astro';
     [action,token] = location.hash.slice(1).split('/');
     history.replaceState(null,'',location.pathname);
     form.hidden=true;deletion.hidden=true;
+    recover.hidden=action==='confirm' && /^[a-f0-9]{64}$/.test(token ?? '');
     if(action==='preferences' && /^[0-9a-f]{64}$/.test(token)){
       heading.textContent='Email preferences';btn.hidden=true;status.textContent='Loading your selection…';void preferences();return;
     }
@@ -71,7 +101,7 @@ import Publication from '../layouts/Publication.astro';
     btn.hidden = !valid;
     if (!valid) {
       heading.textContent = 'Manage your subscription';
-      status.textContent = 'Open the private link in your Bulletin Watch email.';
+      status.textContent = 'Open the private link in your Bulletin Watch email or request a new one below.';
       return;
     }
     const confirming = action === 'confirm';
@@ -90,7 +120,7 @@ import Publication from '../layouts/Publication.astro';
       if (res.ok) {
         status.textContent = currentAction === 'confirm' ? 'Your subscription is confirmed. You’ll receive monthly bulletins and changes to your row.' : 'You are unsubscribed from this row.';
         btn.hidden = true;
-      } else if (res.status === 410) { status.textContent = 'This confirmation link has expired. Request a new one from the lookup.'; btn.hidden = true; }
+      } else if (res.status === 410) { status.textContent = currentAction==='confirm' ? 'This confirmation link has expired or has already been used. For a pending signup, request a new confirmation from the bulletin lookup.' : 'This link has expired or has already been used. Request a new management link below.'; btn.hidden = true; recover.hidden=false; }
       else throw Error();
     } catch { status.textContent = 'Could not update your subscription. Please try again.'; }
     finally { btn.disabled = false; }

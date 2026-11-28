@@ -1,103 +1,178 @@
 import { validSelection } from './selection.ts';
-import { sendMail, type Transport, type Outgoing } from './relay.ts';
-import { latest, upgradeQueuedAlert } from './store.ts';
-import type { Env } from './store.ts';
+import { sendMail, type Transport } from './relay.ts';
+import { latest, renderQueuedAlert, type Env, type Subscriber } from './store.ts';
+import { operatorDetails } from './operator.ts';
+import { confirmationLifetime, hour, managementLifetime, privateKey, tokenDigest, tokenPattern } from './links.ts';
 
-const hour = 3600000;
+const consentVersion='alerts-v1';
+const closed=Number.MAX_SAFE_INTEGER;
+
 export function mailReady(env: Env) {
   return !!(env.MAIL_ENABLED==='true' && env.MAILAPP_SECRET && env.MAILAPP_SECRET.length>=32 &&
-    /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(env.MAILAPP_URL ?? '') && env.PUBLIC_ORIGIN && /^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(env.PUBLIC_ORIGIN));
+    /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(env.MAILAPP_URL ?? '') &&
+    /^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(env.PUBLIC_ORIGIN ?? '') && operatorDetails(env));
 }
-export async function subscribe(body: Record<string, unknown>, env: Env) {
-  const expected = ['email','month','group','category','area','manual','path'];
-  if (Object.keys(body).length !== expected.length || expected.some(k => !Object.hasOwn(body,k))) return 400;
-  const { group, category, area, manual, path } = body;
-  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
-  if (email.length>254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email) || !validSelection(body,await latest(env.DB))) return 400;
-  if (!mailReady(env)) return 503;
-  const now = Date.now();
-  const token = crypto.randomUUID().replaceAll('-','') + crypto.randomUUID().replaceAll('-','');
-  const bodyText = ['Confirm your Bulletin Watch subscription for ' + category + '.',
-    'You will receive every new monthly bulletin and changes to your row.',
-    'Confirm within 48 hours: ' + env.PUBLIC_ORIGIN + '/manage/#confirm/' + token,
-    'If you did not request this email, you can ignore it.'].join('\n\n');
-  // The insert and enqueue share a transaction. Concurrent requests cannot bypass the limits.
-  const changes = await env.DB.batch([
-    env.DB.prepare(`INSERT INTO subscriptions(email,pref_group,category,area,manual,path,token,requested_at)
-      SELECT ?,?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM subscriptions WHERE requested_at>?)<30
-      AND NOT EXISTS(SELECT 1 FROM subscriptions WHERE email=? AND requested_at>?)
-      ON CONFLICT(email,pref_group,category,area,manual,path) DO UPDATE SET token=excluded.token,requested_at=excluded.requested_at
-      WHERE confirmed_at IS NULL AND requested_at<?`)
-      .bind(email,group,category,area,Number(manual),path,token,now,now-hour,email,now-hour,now-hour),
-    env.DB.prepare(`INSERT INTO mail(subscriber,event,subject,body) SELECT id,'confirm',?,? FROM subscriptions WHERE token=?
-      ON CONFLICT(subscriber,event) DO UPDATE SET body=excluded.body,available=0,attempts=0,delivery_key=NULL,sent_at=NULL,delivery_uncertain_at=NULL,delivery_started_at=NULL`)
-      .bind('Confirm your Bulletin Watch subscription',bodyText,token)
+
+function normalizeEmail(value:unknown) {
+  const email=typeof value==='string'?value.trim().toLowerCase():'';
+  return email.length<=254 && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)?email:undefined;
+}
+
+const approved='EXISTS(SELECT 1 FROM signup_cooldown WHERE email_key=? AND grant_id=?)';
+async function requestGrant(env:Env,email:string,now:number){
+  const emailKey=await privateKey(env.MAILAPP_SECRET!,'signup',email);
+  const grant=crypto.randomUUID(), cutoff=now-hour;
+  const statement=env.DB.prepare(`INSERT INTO signup_cooldown
+    SELECT ?,?,? WHERE (SELECT count(*) FROM signup_cooldown WHERE requested_at>?)<30
+    ON CONFLICT(email_key) DO UPDATE SET requested_at=excluded.requested_at,grant_id=excluded.grant_id
+    WHERE signup_cooldown.requested_at<=?`).bind(emailKey,now,grant,cutoff,cutoff);
+  return {statement,match:[emailKey,grant]};
+}
+
+const resetJob=`ON CONFLICT(subscriber,event) DO UPDATE SET available=0,attempts=0,delivery_key=NULL,
+  sent_at=NULL,delivery_uncertain_at=NULL,delivery_started_at=NULL`;
+
+export async function requestManagement(body:Record<string,unknown>,env:Env){
+  const email=normalizeEmail(body.email);
+  if(Object.keys(body).length!==2 || !email) return 400;
+  if(!mailReady(env)) return 503;
+  const {statement,match}=await requestGrant(env,email,Date.now());
+  await env.DB.batch([
+    statement,
+    env.DB.prepare(`INSERT INTO mail(subscriber,event)
+      SELECT id,'manage' FROM subscriptions WHERE id=(
+        SELECT id FROM subscriptions WHERE email=? AND confirmed_at IS NOT NULL ORDER BY id LIMIT 1
+      ) AND ${approved} ${resetJob}`).bind(email,...match)
   ]);
-  if (!changes[0].meta.changes) {
-    const existing = await env.DB.prepare('SELECT 1 FROM subscriptions WHERE email=? AND pref_group=? AND category=? AND area=? AND manual=? AND path=?')
-      .bind(email,group,category,area,Number(manual),path).first();
-    if (existing) return 202;
-    return 429;
-  }
   return 202;
 }
 
-export async function manage(body: Record<string,unknown>, env: Env) {
-  const { action,token } = body;
-  if ((action!=='update' && Object.keys(body).length !== 2) || typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) return 400;
-  if (action === 'unsubscribe') {
-    await env.DB.prepare('DELETE FROM subscriptions WHERE token=?').bind(token).run();
-    return 200;
+export async function subscribe(body: Record<string, unknown>, env: Env) {
+  const expected=['email','month','group','category','area','manual','path'];
+  if(Object.keys(body).length!==expected.length || expected.some(key=>!Object.hasOwn(body,key))) return 400;
+  const email=normalizeEmail(body.email);
+  if(!email) return 400;
+  const preference=validSelection(body,await latest(env.DB));
+  if(!preference) return 400;
+  if(!mailReady(env)) return 503;
+
+  const {pref_group,category,area,manual,path}=preference;
+  const now=Date.now(), {statement,match}=await requestGrant(env,email,now);
+  const selection='email=? AND pref_group=? AND category=? AND area=? AND manual=? AND path=?';
+  const selected=[email,pref_group,category,area,manual,path];
+  await env.DB.batch([
+    statement,
+    env.DB.prepare(`INSERT INTO subscriptions(email,pref_group,category,area,manual,path,requested_at,consent_version)
+      SELECT ?,?,?,?,?,?,?,? WHERE ${approved}
+      ON CONFLICT(email,pref_group,category,area,manual,path) DO UPDATE SET
+      requested_at=excluded.requested_at,consent_version=excluded.consent_version WHERE confirmed_at IS NULL`)
+      .bind(...selected,now,consentVersion,...match),
+    env.DB.prepare(`DELETE FROM subscription_links WHERE purpose='confirm' AND subscriber IN
+      (SELECT id FROM subscriptions WHERE ${selection} AND confirmed_at IS NULL AND ${approved})`)
+      .bind(...selected,...match),
+    env.DB.prepare(`INSERT INTO mail(subscriber,event)
+      SELECT id,CASE WHEN confirmed_at IS NULL THEN 'confirm' ELSE 'manage' END
+      FROM subscriptions WHERE ${selection} AND ${approved}
+      ${resetJob}`)
+      .bind(...selected,...match)
+  ]);
+  // Confirmed addresses can recover an expired management link using the same form.
+  // Existing, new and rate-limited addresses get the same public response.
+  return 202;
+}
+
+const linkOwner="SELECT subscriber FROM subscription_links WHERE digest=? AND purpose='manage' AND expires_at>?";
+export async function manage(body:Record<string,unknown>,env:Env):Promise<{code:number;data?:unknown}> {
+  const {action,token}=body;
+  if((action!=='update' && Object.keys(body).length!==2) || typeof token!=='string' || !tokenPattern.test(token)) return {code:400};
+  const digest=await tokenDigest(token), now=Date.now();
+  if(action==='confirm'){
+    const result=await env.DB.prepare(`UPDATE subscriptions SET confirmed_at=? WHERE confirmed_at IS NULL AND requested_at>?
+      AND id=(SELECT subscriber FROM subscription_links WHERE digest=? AND purpose='confirm' AND expires_at>?)`)
+      .bind(now,now-confirmationLifetime,digest,now).run();
+    return {code:result.meta.changes?200:410};
   }
-  if(action==='delete') {
-    await env.DB.prepare('DELETE FROM subscriptions WHERE email=(SELECT email FROM subscriptions WHERE token=? AND confirmed_at IS NOT NULL)').bind(token).run();
-    return 200;
+  if(action==='preferences'){
+    const data=await env.DB.prepare(`SELECT pref_group,category,area,manual,path FROM subscriptions
+      WHERE confirmed_at IS NOT NULL AND id=(${linkOwner})`).bind(digest,now).first();
+    return data?{code:200,data}:{code:410};
   }
-  if(action==='update') {
-    const allowed=['action','token','month','group','category','area','manual','path'];
-    if(Object.keys(body).length!==allowed.length || allowed.some(k=>!Object.hasOwn(body,k))) return 400;
-    const selection=validSelection(body,await latest(env.DB));
-    if(!selection) return 400;
-    const {pref_group,category,area,manual,path}=selection, now=Date.now();
-    try {
-      const updated=await env.DB.batch([
-        env.DB.prepare('UPDATE subscriptions SET pref_group=?,category=?,area=?,manual=?,path=?,changed_at=? WHERE confirmed_at IS NOT NULL AND token=?').bind(pref_group,category,area,manual,path,now,token),
-        env.DB.prepare("DELETE FROM mail WHERE subscriber=(SELECT id FROM subscriptions WHERE token=? AND changed_at=?) AND body!=''").bind(token,now)
-      ]);
-      return updated[0].meta.changes?200:410;
-    } catch(error) { if(String(error).includes('UNIQUE')) return 409; throw error; }
+  if(action==='unsubscribe' || action==='delete'){
+    const owner=`SELECT email FROM subscriptions WHERE confirmed_at IS NOT NULL AND id=(${linkOwner})`;
+    const where=action==='unsubscribe'?`id=(${linkOwner}) AND confirmed_at IS NOT NULL`:`email=(${owner})`;
+    const result=await env.DB.prepare('DELETE FROM subscriptions WHERE '+where).bind(digest,now).run();
+    return {code:result.meta.changes?200:410};
   }
-  if (action !== 'confirm') return 400;
-  const now = Date.now();
-  const result = await env.DB.prepare('UPDATE subscriptions SET confirmed_at=COALESCE(confirmed_at,?) WHERE token=? AND (confirmed_at IS NOT NULL OR requested_at>?)')
-    .bind(now,token,now-48*hour).run();
-  return result.meta.changes ? 200 : 410;
+  if(action!=='update') return {code:400};
+  const allowed=['action','token','month','group','category','area','manual','path'];
+  if(Object.keys(body).length!==allowed.length || allowed.some(key=>!Object.hasOwn(body,key))) return {code:400};
+  const selection=validSelection(body,await latest(env.DB));
+  if(!selection) return {code:400};
+  const {pref_group,category,area,manual,path}=selection;
+  try{
+    const updated=await env.DB.batch([
+      env.DB.prepare(`UPDATE subscriptions SET pref_group=?,category=?,area=?,manual=?,path=?,changed_at=?
+        WHERE confirmed_at IS NOT NULL AND id=(${linkOwner})`).bind(pref_group,category,area,manual,path,now,digest,now),
+      env.DB.prepare(`DELETE FROM mail WHERE subscriber=(${linkOwner}) AND sent_at IS NULL AND delivery_uncertain_at IS NULL`)
+        .bind(digest,now)
+    ]);
+    return {code:updated[0].meta.changes?200:410};
+  }catch(error){if(String(error).includes('UNIQUE')) return {code:409};throw error;}
+}
+
+interface Queued extends Subscriber { event:string; delivery_key:string; attempts:number }
+const activeJob=`FROM mail m JOIN subscriptions s ON s.id=m.subscriber
+  WHERE m.id=? AND m.available=? AND ((m.event='confirm' AND s.confirmed_at IS NULL AND s.requested_at>?)
+    OR (m.event!='confirm' AND s.confirmed_at IS NOT NULL))`;
+
+async function outgoing(env:Env,job:Queued,token:string) {
+  const link=env.PUBLIC_ORIGIN+'/manage/#';
+  if(job.event==='confirm') return {
+    subject:'Confirm your Bulletin Watch subscription',
+    body:['You requested Bulletin Watch alerts for '+job.category+'.',
+      'Confirm to receive each monthly bulletin and changes to this selection.',
+      'Confirm within 48 hours of your signup request: '+link+'confirm/'+token,
+      'If you did not request this email, you can ignore it.'].join('\n\n'),html:''
+  };
+  if(job.event==='manage') return {
+    subject:'Your Bulletin Watch management link',
+    body:['Use this private link to manage alerts for '+job.category+'.',
+      'Manage preferences: '+link+'preferences/'+token,'Unsubscribe: '+link+'unsubscribe/'+token,
+      'These links expire in 90 days. If you did not request them, you can ignore this message.'].join('\n\n'),html:''
+  };
+  return renderQueuedAlert(env,job.event,job,token);
 }
 
 export async function deliver(env:Env,send:Transport=sendMail) {
   if(!mailReady(env)) return;
   const now=Date.now();
-  // An expired lease with a dispatch marker could have reached MailApp.
-  await env.DB.prepare("UPDATE mail SET available=9007199254740991,body='',html='',subject='',delivery_uncertain_at=?,delivery_started_at=NULL WHERE delivery_started_at IS NOT NULL AND available<=?")
-    .bind(now,now).run();
-  const {results}=await env.DB.prepare(`SELECT m.id,(m.event!='confirm' AND m.html='') AS legacy FROM mail m WHERE m.available<=? AND NOT EXISTS(
-    SELECT 1 FROM relay_pause WHERE until_ms>? AND (kind='all' OR m.event!='confirm'))
-    ORDER BY (m.event='confirm') DESC,m.id LIMIT 3`).bind(now,now).all<{id:number;legacy:number}>();
-  for(const {id,legacy} of results) {
+  await env.DB.prepare('UPDATE mail SET available=?,delivery_uncertain_at=?,delivery_started_at=NULL WHERE delivery_started_at IS NOT NULL AND available<=?')
+    .bind(closed,now,now).run();
+  const {results}=await env.DB.prepare(`SELECT m.id FROM mail m WHERE m.available<=? AND NOT EXISTS(
+    SELECT 1 FROM relay_pause WHERE until_ms>? AND (kind='all' OR m.event NOT IN ('confirm','manage')))
+    ORDER BY (m.event IN ('confirm','manage')) DESC,m.id LIMIT 3`).bind(now,now).all<{id:number}>();
+  for(const {id} of results){
     const lease=Date.now()+300000;
     const claimed=await env.DB.prepare('UPDATE mail SET available=?,attempts=attempts+1,delivery_key=COALESCE(delivery_key,?),delivery_started_at=? WHERE id=? AND available<=? AND delivery_started_at IS NULL')
       .bind(lease,crypto.randomUUID(),Date.now(),id,Date.now()).run();
     if(!claimed.meta.changes) continue;
-    if(legacy) await upgradeQueuedAlert(env,id);
-    // Read the current payload and confirmation state only after claiming the job.
-    const job=await env.DB.prepare(`SELECT m.*,s.email FROM mail m JOIN subscriptions s ON s.id=m.subscriber
-      WHERE m.id=? AND m.available=? AND ((m.event='confirm' AND s.confirmed_at IS NULL AND requested_at>?)
-      OR (m.event!='confirm' AND s.confirmed_at IS NOT NULL))`).bind(id,lease,Date.now()-48*hour).first<Outgoing & {attempts:number}>();
-    if(!job) {await env.DB.prepare('DELETE FROM mail WHERE id=? AND available=?').bind(id,lease).run();continue;}
-    // Only an explicit pre-send reply can be retried. A timeout, broken
-    // response, or interrupted MailApp send leaves delivery in doubt.
-    const status=await send(env,job).catch(()=>'uncertain' as const);
-    if(status==='quota' || status==='reserved') {
+    const job=await env.DB.prepare('SELECT s.*,m.event,m.delivery_key,m.attempts '+activeJob)
+      .bind(id,lease,Date.now()-confirmationLifetime).first<Queued>();
+    if(!job){await env.DB.prepare('DELETE FROM mail WHERE id=? AND available=?').bind(id,lease).run();continue;}
+    const purpose=job.event==='confirm'?'confirm':'manage';
+    const token=await privateKey(env.MAILAPP_SECRET!,'link/'+purpose,job.delivery_key);
+    const message=await outgoing(env,job,token);
+    if(!message){await env.DB.prepare('DELETE FROM mail WHERE id=? AND available=?').bind(id,lease).run();continue;}
+    const digest=await tokenDigest(token);
+    const expires=purpose==='confirm'?job.requested_at+confirmationLifetime:Date.now()+managementLifetime;
+    await env.DB.prepare(`INSERT INTO subscription_links SELECT ?,s.id,?,? ${activeJob}
+      ON CONFLICT(digest) DO UPDATE SET expires_at=excluded.expires_at`)
+      .bind(digest,purpose,expires,id,lease,Date.now()-confirmationLifetime).run();
+    // A queued job may have been removed by unsubscribe or a preference edit.
+    const allowed=await env.DB.prepare('SELECT 1 '+activeJob).bind(id,lease,Date.now()-confirmationLifetime).first();
+    if(!allowed) continue;
+    const status=await send(env,{...message,email:job.email,delivery_key:job.delivery_key,event:job.event}).catch(()=>'uncertain' as const);
+    if(status==='quota' || status==='reserved'){
       const until=Date.now()+30*60000;
       await env.DB.batch([
         env.DB.prepare('INSERT OR REPLACE INTO relay_pause VALUES(?,?)').bind(status==='quota'?'all':'alerts',until),
@@ -105,17 +180,13 @@ export async function deliver(env:Env,send:Transport=sendMail) {
       ]);
       break;
     }
-    if(status==='retry') {
+    if(status==='retry'){
       const delay=Math.min(24*hour,60000*2**Math.min(job.attempts,10));
       await env.DB.prepare('UPDATE mail SET available=?,delivery_started_at=NULL WHERE id=? AND available=?').bind(Date.now()+delay,id,lease).run();
       continue;
     }
-    if(status==='uncertain') {
-      await env.DB.prepare("UPDATE mail SET available=9007199254740991,body='',html='',subject='',delivery_uncertain_at=?,delivery_started_at=NULL WHERE id=? AND available=?")
-        .bind(Date.now(),id,lease).run();
-      continue;
-    }
-    await env.DB.prepare("UPDATE mail SET available=9007199254740991,body='',html='',subject='',sent_at=?,delivery_started_at=NULL WHERE id=? AND available=?")
-      .bind(Date.now(),id,lease).run();
+    const stamp=status==='uncertain'?'delivery_uncertain_at':'sent_at';
+    await env.DB.prepare(`UPDATE mail SET available=?,${stamp}=?,delivery_started_at=NULL WHERE id=? AND available=?`)
+      .bind(closed,Date.now(),id,lease).run();
   }
 }

@@ -26,11 +26,11 @@ export async function sourceReader(db:D1Database) {
   const allowedAfter=new Map<string,number>();
   const backoff=new Map((await db.prepare('SELECT * FROM host_backoff').all<{origin:string;until_ms:number}>()).results.map(r=>[r.origin,r.until_ms]));
   const memo=new Map<string,{html:string;url:string}>();
-  async function readUrl(url:string,redirects=0):Promise<{html:string;url:string}> {
+  async function readUrl(url:string,redirects=0,robots=new URL(url).pathname==='/robots.txt'):Promise<{html:string;url:string}> {
     const address=new URL(url), origin=address.origin;
     if(!origins.includes(origin) || redirects>4 || address.username || address.password) throw Error('Unsupported source redirect');
     if(memo.has(url)) return memo.get(url)!;
-    const now=Date.now(), robots=address.pathname==='/robots.txt';
+    const now=Date.now();
     const old=await db.prepare('SELECT * FROM http_cache WHERE url=?').bind(url).first<Cached>();
     if(old && old.valid_until>now) return {html:old.body,url};
     if((backoff.get(origin) ?? 0)>now) {
@@ -60,7 +60,11 @@ export async function sourceReader(db:D1Database) {
     if([301,302,303,307,308].includes(response.status)) {
       const location=response.headers.get('Location');
       if(!location) throw Error('Incomplete official redirect');
-      return readUrl(new URL(location,url).href,redirects+1);
+      const target=new URL(location,url);
+      if(robots && target.origin!==origin) throw Error('Robots policy redirected outside its official host');
+      const doc=await readUrl(target.href,redirects+1,robots);
+      memo.set(url,doc);
+      return doc;
     }
     const absent=robots && [404,410].includes(response.status);
     if(response.status!==304 && !response.ok && !absent) {
@@ -78,5 +82,5 @@ export async function sourceReader(db:D1Database) {
     }
     const doc={html,url};memo.set(url,doc);return doc;
   }
-  return readUrl as Reader;
+  return ((url:string)=>readUrl(url)) satisfies Reader;
 }

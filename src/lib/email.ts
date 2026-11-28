@@ -81,7 +81,7 @@ export function renderAlert({edition:e,original,prior,selection:s,origin,token,c
     : [['Chart',headings[2]],...rows.map(row=>[row[0],row[2]])];
   const body=[label,'What changed for my selection?',sentence,info.map(pair=>pair.join(': ')).join('\n'),
     table.map(r=>r.join(' | ')).join('\n'),cutoffKey,guidance,why,...textNotes,checked.join('\n'),
-    links.map(pair=>pair.join(': ')).join('\n')].filter(Boolean).join('\n\n');
+    links.map(pair=>pair.join(': ')).join('\n'), 'Management links expire in 90 days. To request a new link, open Manage email alerts on Bulletin Watch.'].filter(Boolean).join('\n\n');
   const cells=(row:string[],header=false)=>row.map((v,i)=>{
     const tag=header||i===0?'th':'td';
     const scope=header?' scope="col"':i===0?' scope="row"':'';
@@ -94,6 +94,6 @@ export function renderAlert({edition:e,original,prior,selection:s,origin,token,c
     '<table style="width:100%;border-collapse:collapse;margin:18px 0;font-size:15px"><thead><tr>'+cells(table[0],true)+'</tr></thead><tbody>'+table.slice(1).map(r=>'<tr>'+cells(r)+'</tr>').join('')+'</tbody></table>'+
     '<p>'+escape(cutoffKey)+'</p><p style="padding:12px;border-left:4px solid #682b3b;background:#f0e9e2"><strong>'+escape(guidance)+'</strong></p>'+
     [why,...textNotes].filter(Boolean).map(n=>'<p>'+escape(n)+'</p>').join('')+'<footer style="border-top:1px solid #cfc9bf;padding-top:10px;font-size:14px">'+
-    checked.map(t=>'<div>'+escape(t)+'</div>').join('')+'<p>'+links.map(([title,url])=>'<a style="color:#682b3b" href="'+escape(url)+'">'+escape(title)+'</a>').join(' · ')+'</p></footer></main></body></html>';
+    checked.map(t=>'<div>'+escape(t)+'</div>').join('')+'<p>'+links.map(([title,url])=>'<a style="color:#682b3b" href="'+escape(url)+'">'+escape(title)+'</a>').join(' · ')+'</p><p>Management links expire in 90 days. To request a new link, open Manage email alerts on Bulletin Watch.</p></footer></main></body></html>';
   return {subject,body,html};
 }

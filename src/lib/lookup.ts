@@ -157,9 +157,9 @@ el('signup').addEventListener('submit', async event => {
       email: input('email').value, month, group, category: categoryField.value, area: manual ? column.value : area, manual, path: select('path').value
     }) });
     if (response.status === 202) {
-      el('signup-status').textContent = 'Check your inbox for a confirmation link. If you already follow this row, your alerts will continue.';
+      el('signup-status').textContent = 'If this request can be processed, check your inbox for a confirmation or management link. Wait an hour before requesting another.';
       input('email').value = '';
-    } else el('signup-status').textContent = response.status === 429 ? 'The free email queue is full. Please try again later.' : 'Email signup is unavailable right now. Please try again later.';
+    } else el('signup-status').textContent = 'Email signup is unavailable right now. Please try again later.';
   } catch { el('signup-status').textContent = 'Could not reach the email service. Please try again.'; }
   finally { renderRow(); }
 });
@@ -168,7 +168,7 @@ fetch('/api/bulletins').then(async res => {
   if (!res.ok) throw Error('Offline');
   const latest: Publication & { emailEnabled?: boolean } = await res.json();
   emailEnabled = latest.emailEnabled === true;
-  el('email-availability').textContent = emailEnabled ? '' : 'Email alerts are waiting for sender setup. The bulletin lookup is available.';
+  el('email-availability').textContent = emailEnabled ? '' : 'Email signup is currently paused.';
   renderRow();
   if (latest.checkedAt > publication.checkedAt && latest.editions.length) {
     const previous = month; publication = latest;

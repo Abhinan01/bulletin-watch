@@ -2,10 +2,25 @@ import { sourceReader } from './http.ts';
 import { fetchPublication } from './source.ts';
 import { expandRevision, latest, publish } from './store.ts';
 import type { Env } from './store.ts';
-import { deliver, mailReady, manage, subscribe } from './mail.ts';
+import { confirmationLifetime, hour } from './links.ts';
+import { operatorDetails } from './operator.ts';
+import { deliver, mailReady, manage, requestManagement, subscribe } from './mail.ts';
 
 function reply(code: number, data: unknown = {}) {
   return Response.json(data, {status: code, headers:{'Cache-Control':'no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'}});
+}
+async function readRequest(request:Request) {
+  const reader=request.body?.getReader();
+  if(!reader) return '';
+  const decoder=new TextDecoder();
+  let length=0, text='';
+  for(;;){
+    const {value,done}=await reader.read();
+    if(done) return text+decoder.decode();
+    length+=value.length;
+    if(length>2048){await reader.cancel();return null;}
+    text+=decoder.decode(value,{stream:true});
+  }
 }
 async function refresh(env: Env) {
   const now = Date.now();
@@ -14,7 +29,13 @@ async function refresh(env: Env) {
   if (!lease.meta.changes) return;
   try {
     const observed=await latest(env.DB);
-    await publish(env.DB,await fetchPublication(observed,await sourceReader(env.DB)),observed);
+    const read=await sourceReader(env.DB);
+    const publication=await fetchPublication(observed,url=>{
+      const agency=new URL(url).hostname==='www.uscis.gov'?'CHECK_USCIS':'CHECK_STATE';
+      if(env[agency]!=='true') throw Error('Automated checks disabled for this source');
+      return read(url);
+    });
+    await publish(env.DB,publication,observed);
     await env.DB.prepare("UPDATE source_check SET outcome='verified' WHERE attempted_at=?").bind(now).run();
   } catch (error) {
     const reason = error instanceof Error ? error.message.slice(0,120) : 'Source check failed';
@@ -24,8 +45,12 @@ async function refresh(env: Env) {
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    const operator=operatorDetails(env);
+    const local=['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+    if(!local && (env.PUBLIC_ENABLED!=='true' || !operator)) return new Response('Bulletin Watch is paused.',{status:503});
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
+      if (url.pathname==='/api/operator' && request.method==='GET') return reply(200,operator ?? null);
       if (url.pathname === '/api/bulletins' && request.method === 'GET') {
         const current = await latest(env.DB);
         return reply(200,{...current, emailEnabled: mailReady(env)});
@@ -35,28 +60,32 @@ export default {
       if (request.headers.get('Origin') !== url.origin) return reply(403);
       if (!request.headers.get('Content-Type')?.startsWith('application/json')) return reply(415);
       if (Number(request.headers.get('Content-Length')) > 2048) return reply(413);
-      const bytes = await request.text();
-      if (bytes.length > 2048) return reply(413);
+      const bytes = await readRequest(request);
+      if (bytes===null) return reply(413);
       let body;
       try { body = JSON.parse(bytes); } catch { return reply(400); }
       if (!body || typeof body !== 'object' || Array.isArray(body)) return reply(400);
-      if(url.pathname==='/api/manage' && body.action==='preferences') {
-        if(Object.keys(body).length!==2 || typeof body.token!=='string' || !/^[a-f0-9]{64}$/.test(body.token)) return reply(400);
-        const selected=await env.DB.prepare('SELECT pref_group,category,area,manual,path FROM subscriptions WHERE token=? AND confirmed_at IS NOT NULL').bind(body.token).first();
-        return selected?reply(200,selected):reply(410);
+      if(url.pathname==='/api/manage' && body.action!=='request'){
+        const result=await manage(body,env);
+        return reply(result.code,result.data);
       }
-      if (url.pathname === '/api/manage') return reply(await manage(body,env));
-      const code = await subscribe(body,env);
+      const code=url.pathname==='/api/manage'?await requestManagement(body,env):await subscribe(body,env);
       if (code === 202) ctx.waitUntil(deliver(env));
       return reply(code);
     } catch { return reply(503); }
   },
   async scheduled(event: ScheduledController, env: Env) {
-    try { await refresh(env); }
+    if(env.PUBLIC_ENABLED!=='true' || !operatorDetails(env)) return;
+    try { if(env.CHECK_STATE==='true' || env.CHECK_USCIS==='true') await refresh(env); }
     finally {
       if (new Date(event.scheduledTime).getUTCMinutes()===0) {
-        await env.DB.prepare('DELETE FROM mail WHERE COALESCE(sent_at,delivery_uncertain_at)<?').bind(Date.now()-30*86400000).run();
-        await env.DB.prepare('DELETE FROM subscriptions WHERE confirmed_at IS NULL AND requested_at<?').bind(Date.now()-48*3600000).run();
+        const now=Date.now(), receiptCutoff=now-30*24*hour;
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM mail WHERE sent_at<? OR delivery_uncertain_at<?').bind(receiptCutoff,receiptCutoff),
+          env.DB.prepare('DELETE FROM subscriptions WHERE confirmed_at IS NULL AND requested_at<=?').bind(now-confirmationLifetime),
+          env.DB.prepare('DELETE FROM subscription_links WHERE expires_at<=?').bind(now),
+          env.DB.prepare('DELETE FROM signup_cooldown WHERE requested_at<=?').bind(now-hour)
+        ]);
       }
       await expandRevision(env);
       await deliver(env);

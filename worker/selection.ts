@@ -5,5 +5,6 @@ export function validSelection(body:Record<string,unknown>,p:Publication):Select
       typeof manual!=='boolean' || typeof path!=='string' || !Object.hasOwn(paths,path)) return;
   const e=p.editions.find(e=>e.month===month && e.month>=currentMonth());
   if(!e || ![e[group].filing,e[group].final].every(c=>readCell(c,category,area,manual).value)) return;
-  return {pref_group:group,category,area,manual:Number(manual),path:path as keyof typeof paths};
+  const officialArea=manual ? readCell(e[group].final,category,area,true).column! : area;
+  return {pref_group:group,category,area:officialArea,manual:Number(manual),path:path as keyof typeof paths};
 }

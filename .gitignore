@@ -10,3 +10,5 @@ dist/
 *.sqlite*
 .DS_Store
 test-results/
+.pilot.wrangler.jsonc
+.pilot.secrets.json

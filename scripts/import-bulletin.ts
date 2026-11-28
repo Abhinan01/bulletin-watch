@@ -11,7 +11,7 @@ import { publicationWrites } from '../src/lib/publication-update.ts';
 import type { Publication } from '../src/lib/bulletin.ts';
 
 const {values} = parseArgs({options:{index:{type:'string'},current:{type:'string'},upcoming:{type:'string'},
-  uscis:{type:'string'}, 'checked-at':{type:'string'},remote:{type:'boolean'},bundled:{type:'boolean'}}});
+  uscis:{type:'string'},config:{type:'string'}, 'checked-at':{type:'string'},remote:{type:'boolean'},bundled:{type:'boolean'}}});
 let next: Publication;
 if (values.bundled) {
   next = seed;
@@ -28,6 +28,7 @@ if (values.bundled) {
 }
 const cli = resolve('node_modules/wrangler/bin/wrangler.js');
 const args = [cli,'d1','execute','DB',values.remote ? '--remote' : '--local','--json'];
+if(values.config) args.push('--config',values.config);
 function query(sql: string) {
   return JSON.parse(execFileSync(process.execPath,[...args,'--command',sql],{encoding:'utf8'}))[0].results;
 }

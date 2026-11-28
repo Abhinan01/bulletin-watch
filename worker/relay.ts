@@ -3,7 +3,7 @@ export interface Outgoing { email:string; subject:string; body:string; html:stri
 export type RelayResult = 'sent'|'quota'|'reserved'|'retry'|'uncertain';
 export type Transport=(env:Env,message:Outgoing)=>Promise<RelayResult|void>;
 export async function sendMail(env:Env,job:Outgoing):Promise<RelayResult> {
-  const payload=JSON.stringify({id:job.delivery_key,at:Date.now(),confirmation:job.event==='confirm',
+  const payload=JSON.stringify({id:job.delivery_key,at:Date.now(),confirmation:job.event==='confirm'||job.event==='manage',
     to:job.email,subject:job.subject,body:job.body,html:job.html});
   const encoder=new TextEncoder();
   const key=await crypto.subtle.importKey('raw',encoder.encode(env.MAILAPP_SECRET!),{name:'HMAC',hash:'SHA-256'},false,['sign']);

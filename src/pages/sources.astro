@@ -2,11 +2,37 @@
 import Publication from '../layouts/Publication.astro';
 import { indexUrl, uscisUrl } from '../lib/bulletin';
 ---
-<Publication title="Sources and privacy" active="Sources"><article class="prose"><p class="eyebrow ink-red"><span class="rule"></span> Publication notes</p><h1>Sources &amp; privacy</h1>
-<h2>Where the dates come from</h2><p>Bulletin Watch reads the family-sponsored and employment-based charts published by the U.S. Department of State. Each row links to the edition it comes from. The timestamp records the last successful check of the official sources.</p><a href={indexUrl}>State Department Visa Bulletin ↗</a>
-<p>USCIS publishes its own monthly guidance for adjustment of status applicants.</p><a href={uscisUrl}>USCIS monthly filing charts ↗</a>
-<h2 id="privacy">Your private comparison</h2><p>The priority date you enter stays in this page’s memory and clears when you reload. Your light or dark theme preference is saved in this browser. Choosing System clears that preference. The site uses your selected chargeability. It has no analytics, ad trackers, or location detection.</p>
-<h2>Email subscriptions and retention</h2><p>Cloudflare hosts the site and its D1 database. For each subscription we keep the email address, selected country or manual chart column, category, processing path, private link token, and request and confirmation times. Unconfirmed requests expire after 48 hours and are removed during hourly cleanup. Confirmed records remain until you unsubscribe or delete them.</p>
-<p>Queued emails contain your row details and private links. After a confirmed or uncertain send we erase the message content and keep a delivery status for up to 30 days plus the hourly cleanup interval. Unsubscribe removes the selected subscription and its queue. “Delete all my subscriptions” removes all rows for your email. Cloudflare recovery copies can persist during its D1 recovery window.</p>
-<p>The pilot uses Google Apps Script MailApp when the operator enables delivery. Google receives the recipient address and message. The relay keeps a random delivery ID and timestamp for duplicate protection and prunes receipts older than seven days on the next sending day. AgentMail processed earlier deliveries and hosts the operator contact inbox. Email providers and recipients may retain copies under their own policies.</p>
-<h2>Independent publication</h2><p>Bulletin Watch is independent of the U.S. government. The Department of State and USCIS publish the official information. For privacy requests or questions, contact <a href="mailto:bulletin-watch@agentmail.to">bulletin-watch@agentmail.to</a>.</p></article></Publication>
+<Publication title="Sources and privacy" active="Sources">
+<article class="prose">
+  <p class="eyebrow ink-red"><span class="rule"></span> Publication notes</p>
+  <h1>Sources &amp; privacy</h1>
+  <p>Bulletin Watch is an independent pilot. It is operated separately from USCIS and the U.S. Department of State. Check the agencies for official information.</p>
+  <p><a href={indexUrl}>State Department Visa Bulletin ↗</a> · <a href={uscisUrl}>USCIS filing charts ↗</a></p>
+
+  <h2 id="privacy">What we collect</h2>
+  <p>For email alerts, we keep your email address, selected chart preferences, signup and confirmation timestamps, the consent notice version, and the delivery information needed to send and manage your alerts. We store hashes of private email links. We use a keyed digest of your address to limit repeat requests.</p>
+  <p>Your priority date stays in page memory until you reload. A manual light or dark preference is saved on this device. We use no marketing emails, tracking pixels, ads, or third-party analytics.</p>
+
+  <h2>Who processes it</h2>
+  <p>Cloudflare serves the site and processes web requests, which ordinarily include network information such as IP addresses. Cloudflare D1 stores the subscription, link hashes, and delivery records. Bulletin Watch does not store visitor IP addresses in its database. Google Apps Script MailApp receives the recipient address, message, and random delivery ID to send email. The operator’s contact email provider receives messages you choose to send there.</p>
+
+  <h2>How long we keep it</h2>
+  <p>Confirmation links expire after 48 hours and work once. Management links expire after 90 days. While the cleanup schedule is running, the next hourly cleanup removes expired links and pending signups. The signup cooldown lasts one hour, and its keyed digest is removed on the next hourly cleanup.</p>
+  <p>Unsubscribe removes one subscription immediately. Delete all removes every subscription for the verified address. Both remove the associated links and queued delivery records. An email already in transit may still arrive. Unsent jobs stay queued until handled or removed. After a confirmed or uncertain send, its delivery record is kept for 30 days plus the cleanup interval. Google’s relay keeps a random ID and timestamp for duplicate protection and removes receipts older than seven days on the next sending day.</p>
+  <p>Deleted rows can remain in Cloudflare D1 recovery history for up to seven days on Workers Free. Email providers and recipients can retain messages already sent. Earlier pilot messages were sent through AgentMail, which received the recipient address and message. If the site is paused, the operator handles outstanding deletion requests and retention cleanup.</p>
+  <p><a href="/manage/">Manage or delete email subscriptions</a> · <a href="https://developers.cloudflare.com/d1/reference/time-travel/">Cloudflare D1 recovery history</a></p>
+
+  <h2>Operator contact</h2>
+  <p id="operator-contact">The operator contact will be published before the pilot opens.</p>
+</article>
+</Publication>
+<script>
+  const contact=document.querySelector<HTMLElement>('#operator-contact')!;
+  fetch('/api/operator').then(response=>response.ok?response.json():null).then(operator=>{
+    if(!operator?.name || !operator?.email) return;
+    const email=document.createElement('a');
+    email.href='mailto:'+operator.email;
+    email.textContent=operator.email;
+    contact.replaceChildren(document.createTextNode(operator.name+' · '),email);
+  }).catch(()=>{contact.textContent='Operator contact is temporarily unavailable.';});
+</script>
