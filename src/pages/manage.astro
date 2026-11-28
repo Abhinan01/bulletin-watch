@@ -1,0 +1,29 @@
+---
+import Publication from '../layouts/Publication.astro';
+---
+<Publication title="Manage email alerts"><article class="prose"><p class="eyebrow ink-red"><span class="rule"></span>Email alerts</p><h1 id="title">Manage your subscription</h1><p id="status" role="status">Open the private link in your Bulletin Watch email to manage your subscription.</p><button hidden class="action" id="action"></button><noscript>Enable JavaScript to use your private email link.</noscript><p><a href="/">Return to bulletin lookup</a></p></article></Publication>
+<script>
+  const [action,token] = location.hash.slice(1).split('/');
+  history.replaceState(null,'',location.pathname);
+  const btn = document.querySelector<HTMLButtonElement>('#action')!;
+  const status = document.querySelector<HTMLElement>('#status')!;
+  if (['confirm','unsubscribe'].includes(action) && /^[0-9a-f]{64}$/.test(token ?? '')) {
+    const confirming = action === 'confirm';
+    const title = confirming ? 'Confirm your subscription' : 'Unsubscribe from this row';
+    document.querySelector('#title')!.textContent = title;
+    status.textContent = confirming ? 'Receive each new monthly bulletin and any cutoff changes for your selected row.' : 'Remove your email subscription and any queued alerts for this row.';
+    btn.textContent = confirming ? 'Confirm email alerts' : 'Unsubscribe'; btn.hidden = false;
+    btn.addEventListener('click',async () => {
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token})});
+        if (res.ok) {
+          status.textContent = confirming ? 'Your subscription is confirmed. You’ll receive monthly bulletins and changes to your row.' : 'You are unsubscribed from this row.';
+          btn.hidden = true;
+        } else if (res.status === 410) { status.textContent = 'This confirmation link has expired. Request a new one from the lookup.'; btn.hidden = true; }
+        else throw Error();
+      } catch { status.textContent = 'Could not update your subscription. Please try again.'; }
+      finally { btn.disabled = false; }
+    });
+  }
+</script>

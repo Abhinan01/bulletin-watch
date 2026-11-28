@@ -2,15 +2,15 @@
 import Publication from '../layouts/Publication.astro';
 import GuideNote from '../components/GuideNote.astro';
 import seed from '../data/verified.json';
-import { categories, checkTime, currentMonth, displayCutoff, editionStatus, fallbackColumn, groups, monthName, paths, readCell } from '../lib/bulletin';
+import { categories, checkTime, currentMonth, displayCutoff, fallbackColumn, groups, monthName, paths, readCell } from '../lib/bulletin';
 const e = seed.editions.find(e => e.month === currentMonth()) ?? seed.editions.at(-1)!;
 const shortMonth = monthName(e.month, true);
 ---
 <Publication title="Visa bulletin lookup" active="Bulletin lookup">
-<div class="edition-bar"><span class="eyebrow">Bulletin edition</span><div id="edition-switch" role="group" aria-label="Select bulletin edition">{seed.editions.map(b => <button type="button" data-month={b.month} aria-pressed={b.month === e.month}>{editionStatus(b.month)}<span class="separator"> / </span>{monthName(b.month, true)}</button>)}</div></div>
+<div class="edition-bar"><span class="eyebrow">Bulletin edition</span><div id="edition-switch" role="group" aria-label="Select bulletin edition">{seed.editions.map(b => <button type="button" data-month={b.month} aria-pressed={b.month === e.month}>{monthName(b.month, true)}</button>)}</div></div>
 <section class="cover" aria-labelledby="edition-title">
 <img class="engraving" src="/ellis-island.jpg" alt="" width="960" height="320" fetchpriority="high" />
-<div class="cover-copy"><div class="eyebrow"><span class="rule"></span><span id="edition-kicker">{editionStatus(e.month)} visa bulletin</span></div>
+<div class="cover-copy"><div class="eyebrow"><span class="rule"></span><span id="edition-kicker">Verified visa bulletin</span></div>
 <h1 id="edition-title">{monthName(e.month)}</h1>
 <a id="official" href={e.source}>View official bulletin <span aria-hidden="true">↗</span></a></div>
 </section>

@@ -147,3 +147,14 @@ footer a { margin-left: auto }
   .date-grid>div+div { padding: .6rem 0 0; border: 0 }
   .engraving { display: none }
 }
+@media (max-width: 18rem) {
+  .brand { white-space: normal; font-size: 1.55rem }
+  .paper-mark { flex: none }
+  nav { gap: .2rem .7rem }
+  .cover-copy { padding: .8rem }
+  .cover h1 { font-size: 1.8rem }
+  .row-preview,.reference { padding-inline: .65rem }
+  .section-title h2 { font-size: 1.8rem }
+  .eyebrow { letter-spacing: .07em }
+  .lookup,footer,.prose { overflow-wrap: anywhere }
+}

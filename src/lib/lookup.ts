@@ -86,6 +86,7 @@ function closeList() {
 function showList(query: string) {
   const q = normalize(query);
   choices = allCountries.filter(([code, name]) => normalize(name).includes(q) || code.toLowerCase() === q);
+  if (q) choices.sort(([,a],[,b]) => Number(normalize(b).startsWith(q)) - Number(normalize(a).startsWith(q)));
   const list = el('country-list');
   list.replaceChildren(...choices.map(([code, name]) => {
     const li = document.createElement('li');
