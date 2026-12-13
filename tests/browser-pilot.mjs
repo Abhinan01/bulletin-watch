@@ -139,7 +139,7 @@ try {
   assert.doesNotMatch(await tabs.innerText(), /archived|november/i);
   assert.equal(await current.getAttribute('aria-selected'), 'true');
   assert(await upcoming.isVisible() && await upcoming.isDisabled());
-  assert.equal(await upcoming.locator('.tab-month').innerText(), 'Unavailable');
+  assert.equal(await upcoming.locator('.tab-month').innerText(), 'Coming soon');
   assert(await badge.isHidden());
   await current.press('ArrowRight');
   assert(await hasFocus(current));
@@ -149,6 +149,7 @@ try {
   assert.equal(await current.getAttribute('aria-selected'), 'true');
   assert.equal(await upcoming.getAttribute('aria-selected'), 'false');
   assert(await upcoming.isEnabled() && await badge.isVisible());
+  assert.equal(await upcoming.locator('.tab-month').innerText(), 'January 2027');
   assert.match(await badge.innerText(), /new/i);
   assert.equal(await rollover.locator('#official').getAttribute('href'), december.source);
   await rollover.getByRole('radio', { name: 'Employment-based' }).check();
@@ -181,10 +182,12 @@ try {
   assert.equal(await current.getAttribute('aria-selected'), 'true');
   assert.equal(await rollover.locator('#official').getAttribute('href'), january.source);
   assert(await upcoming.isVisible() && await upcoming.isDisabled());
+  assert.equal(await upcoming.locator('.tab-month').innerText(), 'Coming soon');
   assert(await badge.isHidden());
   response = { checkedAt, editions: [december] };
   await reload();
   assert(await rollover.locator('#stale').isVisible());
+  assert.equal(await current.locator('.tab-month').innerText(), 'Unavailable');
   await rollover.locator('#terms').check();
   await rollover.locator('#lookup-button').click();
   assert(await rollover.locator('#prior-heading').isHidden());

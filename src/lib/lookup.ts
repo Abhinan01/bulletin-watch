@@ -190,7 +190,8 @@ function renderEdition() {
     tab.dataset.month = bulletin?.month ?? '';
     tab.setAttribute('aria-selected', String(selected));
     tab.tabIndex = selected ? 0 : -1;
-    el(tab.id + '-month').textContent = bulletin ? monthName(bulletin.month) : 'Unavailable';
+    const placeholder = tab === upcomingTab ? 'Coming soon' : 'Unavailable';
+    el(tab.id + '-month').textContent = bulletin ? monthName(bulletin.month) : placeholder;
   }
   const archived = month < today;
   el('edition-panel').setAttribute('aria-labelledby', archived ? 'stale' : month === today ? 'current' : 'upcoming');
