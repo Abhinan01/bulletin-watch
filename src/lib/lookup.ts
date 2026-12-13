@@ -190,7 +190,7 @@ function renderEdition() {
     tab.dataset.month = bulletin?.month ?? '';
     tab.setAttribute('aria-selected', String(selected));
     tab.tabIndex = selected ? 0 : -1;
-    const placeholder = tab === upcomingTab ? 'Coming soon' : 'Unavailable';
+    const placeholder = tab === upcomingTab ? 'Coming Soon' : 'Unavailable';
     el(tab.id + '-month').textContent = bulletin ? monthName(bulletin.month) : placeholder;
   }
   const archived = month < today;

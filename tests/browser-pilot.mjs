@@ -139,7 +139,7 @@ try {
   assert.doesNotMatch(await tabs.innerText(), /archived|november/i);
   assert.equal(await current.getAttribute('aria-selected'), 'true');
   assert(await upcoming.isVisible() && await upcoming.isDisabled());
-  assert.equal(await upcoming.locator('.tab-month').innerText(), 'Coming soon');
+  assert.equal(await upcoming.locator('.tab-month').innerText(), 'Coming Soon');
   assert(await badge.isHidden());
   await current.press('ArrowRight');
   assert(await hasFocus(current));
@@ -182,7 +182,7 @@ try {
   assert.equal(await current.getAttribute('aria-selected'), 'true');
   assert.equal(await rollover.locator('#official').getAttribute('href'), january.source);
   assert(await upcoming.isVisible() && await upcoming.isDisabled());
-  assert.equal(await upcoming.locator('.tab-month').innerText(), 'Coming soon');
+  assert.equal(await upcoming.locator('.tab-month').innerText(), 'Coming Soon');
   assert(await badge.isHidden());
   response = { checkedAt, editions: [december] };
   await reload();

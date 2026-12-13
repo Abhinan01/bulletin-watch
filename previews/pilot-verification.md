@@ -26,7 +26,7 @@ Desktop, 375px mobile and actual Chrome 200% zoom passed reflow checks. The keyb
 
 The Index layout opens in dark mode regardless of device settings. Light mode requires an explicit choice, which is remembered when browser storage is available. The local screenshots below use the bundled data and disabled mail. Both themes keep a blue focus indicator on the country search.
 
-The bulletin month test simulates January and February releases. It checks the Current and Upcoming tabs, the disabled “Coming soon” state, keyboard navigation and the “New” badge on the first visit for each release. It also checks the default on each side of midnight Eastern and verifies the warning when January is missing.
+The bulletin month test simulates January and February releases. It checks the Current and Upcoming tabs, the disabled “Coming Soon” state, keyboard navigation and the “New” badge on the first visit for each release. It also checks the default on each side of midnight Eastern and verifies the warning when January is missing.
 
 - [Visa category menu](pilot/category.png) and [priority date calendar](pilot/calendar.png)
 - [Desktop lookup](pilot/desktop.png)

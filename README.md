@@ -10,7 +10,7 @@ Look up both cutoff dates in the U.S. Visa Bulletin for your visa category and c
 
 ## Find your row
 
-1. Choose **Current** for this month or **Upcoming** for next month. The Upcoming tab says **Coming soon** until we verify the next bulletin.
+1. Choose **Current** for this month or **Upcoming** for next month. The Upcoming tab says **Coming Soon** until we verify the next bulletin.
 2. Choose your preference group and visa category. Some categories, including EB-3 Other Workers, have separate rows.
 3. Search for your country of chargeability, usually your country of birth. Check the official column shown below the field. If you already know the column, select **Choose chart column**.
 4. Select your processing path. You can type your priority date or use the calendar. Your date stays in your browser, even if you subscribe.
