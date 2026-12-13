@@ -12,6 +12,9 @@ export function bulletinNotes(html: string): BulletinNote[] {
   const notes: BulletinNote[] = [];
   let section = '';
   for (const text of blocks) {
+    // This statutory definition is a subparagraph of the family introduction.
+    // Keep holding unfamiliar F2B headings and changes to this allocation for review.
+    if (/^B\.\s*\(F2B\) Unmarried Sons and Daughters \(21 years of age or older\) of Permanent Residents:\s*23% of the overall second preference limitation\.$/i.test(text)) continue;
     if (/^(?:[A-Z]\.\s*)?SCHEDULED EXPIRATION.*RELIGIOUS WORKERS/i.test(text)) { section='religious'; continue; }
     if (/^(?:[A-Z]\.\s*)?U\.S\. GOVERNMENT EMPLOYEE SPECIAL IMMIGRANT VISAS/i.test(text)) { section='siv'; continue; }
     if (/^[A-Z]\.\s|^FOR THE LATEST|^Department of State Publication|^CA\/VO/i.test(text)) section='';
@@ -38,6 +41,10 @@ export function uscisMonthlyLink(html:string,month:string,source:string) {
   }
 }
 export function parseUscisGuidance(html:string,month:string,source:string,verifiedAt:string) {
+  const {choices,pending}=inspectUscisGuidance(html,month,source,verifiedAt);
+  return {choices,pending};
+}
+export function inspectUscisGuidance(html:string,month:string,source:string,verifiedAt:string) {
   const choices: Partial<Record<Group,FilingChoice>> = {};
   const pending: Partial<Record<Group,SourceVerification>> = {};
   const blocks=[...html.matchAll(blockPattern)].map(m=>plain(m[2]));
@@ -70,6 +77,10 @@ export function parseUscisGuidance(html:string,month:string,source:string,verifi
     }
     if (group && (date ?? period)===target && /must use|may use|except|however/i.test(block)) statements[group].push(block);
   }
+  // An ambiguous announcement still rules out replacing it with a linked page.
+  const hasAnnouncement=Object.keys(pending).length>0 ||
+    Object.values(statements).some(lines=>lines.some(line=>/must use|may use/i.test(line)));
+  const finalException=(g:Group)=>exceptionPeriods.has('/'+g) || exceptionPeriods.has(target+'/'+g);
   for (const g of ['family','employment'] as const) {
     const lines=statements[g];
     if (!lines.length) continue;
@@ -89,12 +100,12 @@ export function parseUscisGuidance(html:string,month:string,source:string,verifi
       const category=categories.find(c=>normalize(c)===normalize(row))!;
       decision.overrides={[category]:kind(chart)};
     }
-    decision.currentOrLaterFinal=exceptionPeriods.has('/'+g) || exceptionPeriods.has(target+'/'+g);
+    decision.currentOrLaterFinal=finalException(g);
     // Conflicting statements for the same group cannot verify a new status.
     if (pending[g]) delete pending[g];
     else choices[g]=decision;
   }
-  return {choices,pending};
+  return {choices,pending,hasAnnouncement,finalException};
 }
 export function mergeUscisGuidance(previous?: Edition, observed?: ReturnType<typeof parseUscisGuidance>) {
   const uscis = {...previous?.uscis};

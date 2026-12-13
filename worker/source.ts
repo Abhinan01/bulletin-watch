@@ -1,19 +1,28 @@
 import { category, currentMonth, fallbackColumn, indexUrl, isoCutoff, monthName, normalize } from '../src/lib/bulletin.ts';
 import type { Chart, Edition, Group, Kind, Publication } from '../src/lib/bulletin.ts';
 
-import { plain, bulletinNotes, mergeUscisGuidance, parseUscisGuidance, uscisMonthlyLink } from './guidance.ts';
+import { plain, bulletinNotes, mergeUscisGuidance, inspectUscisGuidance, parseUscisGuidance, uscisMonthlyLink } from './guidance.ts';
 import { uscisUrl } from '../src/lib/bulletin.ts';
 export function discover(html: string, now: Date) {
   const current = currentMonth(now);
   const next = new Date(current + '-01T12:00:00Z');
   next.setUTCMonth(next.getUTCMonth() + 1);
   const months = [current, next.toISOString().slice(0,7)];
-  const links = [...html.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>/gi)].map(m => new URL(m[1], indexUrl));
+  // Only resolve links for the two target months. The archive contains hundreds.
+  const links = [...html.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>/gi)].map(m => m[1]);
   return months.flatMap((month, i) => {
     const slug = monthName(month).toLowerCase().replace(' ', '-');
-    const match = links.find(url => url.origin === 'https://travel.state.gov' && url.pathname.startsWith('/content/travel/en/legal/visa-law0/visa-bulletin/') && url.pathname.endsWith('/visa-bulletin-for-' + slug + '.html'));
-    if (!match && i === 0) throw Error('Current bulletin absent from official index');
-    return match ? [{ month, source: match.origin + match.pathname }] : [];
+    const matches = new Set<string>();
+    for (const href of links) {
+      if (!href.includes('visa-bulletin-for-' + slug + '.html')) continue;
+      const url = new URL(href,indexUrl);
+      if (url.origin === 'https://travel.state.gov' && !url.username && !url.password &&
+          /^\/content\/travel\/en\/legal\/visa-law0\/visa-bulletin\/\d{4}\//.test(url.pathname) &&
+          url.pathname.endsWith('/visa-bulletin-for-' + slug + '.html')) matches.add(url.origin + url.pathname);
+    }
+    if (matches.size>1) throw Error('Conflicting links for the same bulletin');
+    if (!matches.size && i === 0) throw Error('Current bulletin absent from official index');
+    return [...matches].map(source => ({month,source}));
   });
 }
 export function parseEdition(html: string, month: string, source: string): Edition {
@@ -56,7 +65,8 @@ async function officialHtml(url:string) {
   if(!res.ok) throw Error('Official source unavailable');
   return {html:await res.text(),url};
 }
-export async function fetchPublication(previous?:Publication, read:Reader=officialHtml, now=new Date()):Promise<Publication> {
+export async function fetchPublication(previous?:Publication, read:Reader=officialHtml, now=new Date(),
+  report?:(source:'State'|'USCIS',issue:string)=>void):Promise<Publication> {
   const checkedAt=now.toISOString();
   let editions:Edition[]=previous?.editions.map(e=>({...e,verifiedAt:e.verifiedAt ?? previous.checkedAt,...mergeUscisGuidance(e)})) ?? [];
   let dosChecked=false;
@@ -69,19 +79,36 @@ export async function fetchPublication(previous?:Publication, read:Reader=offici
       verified.push({...e,verifiedAt:checkedAt,...mergeUscisGuidance(old)});
     }
     editions=verified; dosChecked=true;
-  } catch { /* Keep the complete last verified DOS snapshot. */ }
+  } catch (error) {
+    report?.('State',error instanceof Error ? error.message : 'Unavailable');
+    // Keep the complete last verified State snapshot and its original check time.
+  }
   let choicesChecked=false;
   try {
     const index=await read(uscisUrl);
     for(const e of editions) {
-      const link=uscisMonthlyLink(index.html,e.month,index.url);
-      let source=index;
-      if(link) { try { source=await read(link); } catch { /* The index may contain its own decision. */ } }
-      const guidance=parseUscisGuidance(source.html,e.month,source.url,checkedAt);
+      // The index announces the choice. Its linked monthly page often only reproduces tables.
+      const announcement=inspectUscisGuidance(index.html,e.month,index.url,checkedAt);
+      let guidance:ReturnType<typeof parseUscisGuidance>=announcement;
+      if(!announcement.hasAnnouncement) {
+        try {
+          const link=uscisMonthlyLink(index.html,e.month,index.url);
+          if(!link) continue;
+          const page=await read(link);
+          guidance=parseUscisGuidance(page.html,e.month,page.url,checkedAt);
+          for(const group of ['family','employment'] as const) {
+            const choice=guidance.choices[group];
+            if(choice && announcement.finalException(group)) choice.currentOrLaterFinal=true;
+          }
+        } catch { continue; } // A missing archive must not suppress the active month.
+      }
       Object.assign(e,mergeUscisGuidance(e,guidance));
       if(Object.keys(guidance.choices).length || Object.keys(guidance.pending).length) choicesChecked=true;
     }
-  } catch { /* An unavailable USCIS page never changes a DOS cutoff. */ }
+    if(!choicesChecked) report?.('USCIS','No dated decision verified');
+  } catch (error) {
+    report?.('USCIS',error instanceof Error ? error.message : 'Unavailable');
+  }
   if (!editions.length || !dosChecked && !choicesChecked) throw Error('No official source verified');
   return {checkedAt,editions};
 }

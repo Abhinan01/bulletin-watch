@@ -21,6 +21,51 @@ test('USCIS groups and effective months are verified independently; ambiguous ex
   assert.equal(parseChoices(ambiguity,'2026-11',uscisUrl,time).family,undefined);
   assert.equal(uscisMonthlyLink('<a href="/green-card/when-to-file-your-adjustment-of-status-application-for-november-2026">November 2026</a>','2026-11',uscisUrl)?.startsWith('https://www.uscis.gov/'),true);
 });
+const monthly='https://www.uscis.gov/green-card/when-to-file-your-adjustment-of-status-application-131';
+const indexLink=`<li><a href="${new URL(monthly).pathname}">USCIS December 2026 Adjustment of Status Filing Charts</a></li>`;
+const generalRule='<p>If the Final Action Dates chart is current or later than the Dates for Filing chart, applicants may file using Final Action Dates.</p>';
+const familyRule='<p><em>For Family-Sponsored Filings:</em><br>For all family-sponsored preference categories, you must use the <a href="/bulletin">Dates for Filing chart in the Department of State Visa Bulletin for December 2026</a>.</p>';
+const employmentRule='<p><em>For Employment-Based Preference Filings:</em><br>For all employment-based preference categories, you must use the&nbsp;<strong>Dates for Filing</strong> chart in the Department of State Visa Bulletin for December 2026.</p>';
+const tablesOnly='<h2>December 2026</h2><table><caption>Dates for Filing for Family-Sponsored Adjustment of Status Applications</caption></table>'+
+  '<table><caption>Dates for Filing for Employment-Based Adjustment of Status Applications</caption></table>'+
+  '<p>When USCIS determines there are visas available, the Dates for Filing Applications chart may be used. Otherwise, the Application Final Action Dates chart must be used.</p>';
+const decemberCheck='2026-12-13T15:00:00.000Z';
+function readDecember(index:string,linked:string,requests:string[]=[]) {
+  const previous:Publication={checkedAt:seed.checkedAt,editions:[structuredClone(seed.editions[1])]};
+  return fetchPublication(previous,async url=>{
+    if(url===indexUrl) throw Error('State unavailable');
+    requests.push(url);
+    if(url===uscisUrl) return {html:index+indexLink,url};
+    if(url===monthly) return {html:linked,url};
+    throw Error('Unexpected link');
+  },new Date(decemberCheck));
+}
+test('dated USCIS index decisions take precedence over a link to the selected tables',async()=>{
+  const requests:string[]=[];
+  const result=await readDecember(generalRule+'<h2>Current Month’s Adjustment of Status Filing Charts</h2>'+familyRule+employmentRule,tablesOnly,requests);
+  assert.deepEqual(requests,[uscisUrl]);
+  const [edition]=result.editions;
+  assert.equal(edition.verifiedAt,seed.checkedAt);
+  for(const group of ['family','employment'] as const) {
+    assert.deepEqual(edition.uscis?.[group],{chart:'filing',source:uscisUrl,verifiedAt:decemberCheck,currentOrLaterFinal:true});
+  }
+});
+test('an incomplete index announcement preserves the other group without inferring a choice from generic guidance',async()=>{
+  const result=await readDecember(familyRule+employmentRule.replace('chart in','chart except in some cases in'),tablesOnly);
+  assert.equal(result.editions[0].uscis?.family?.verifiedAt,decemberCheck);
+  assert.deepEqual(result.editions[0].uscis?.employment,seed.editions[1].uscis?.employment);
+  await assert.rejects(readDecember(generalRule,tablesOnly),/No official source verified/);
+  await assert.rejects(readDecember(familyRule+familyRule.replace('Dates for Filing','Final Action Dates'),familyRule),/No official source verified/);
+});
+test('a dated monthly decision can verify an edition when the index has only a link',async()=>{
+  const result=await readDecember(generalRule,employmentRule.replace('Dates for Filing','Final Action Dates'));
+  const {uscis}=result.editions[0];
+  assert.equal(uscis?.employment?.chart,'final');
+  assert.equal(uscis?.employment?.source,monthly);
+  assert.equal(uscis?.employment?.verifiedAt,decemberCheck);
+  assert.equal(uscis?.employment?.currentOrLaterFinal,true);
+  assert.deepEqual(uscis?.family,seed.editions[1].uscis?.family);
+});
 test('independent source failure preserves official edition and timestamps',async()=>{
   const observed:Publication=structuredClone(seed);
   const after=await fetchPublication(observed,async url=>{
@@ -87,4 +132,10 @@ test('verified row exceptions and footnotes reach only applicable selections',()
   assert.throws(()=>bulletinNotes('<p>* Unknown row exception.</p>'));
   const selected={pref_group:'family',category:'F2A',area:'MX',manual:0,path:'consular'} as const;
   assert.equal(eventFor(e,seed.editions[0],selected),undefined);
+});
+test('only the standard F2B allocation paragraph is exempt from new-section review',()=>{
+  const definition='<p>B.&nbsp; <strong>(F2B)</strong> Unmarried Sons and Daughters (21 years of age or older) of Permanent Residents: 23% of the overall second preference limitation.</p>';
+  assert.deepEqual(bulletinNotes(definition),[]);
+  assert.throws(()=>bulletinNotes(definition.replace('23%','22%')),/requires review/);
+  assert.throws(()=>bulletinNotes('<h2>B. (F2B) RETROGRESSION</h2>'),/requires review/);
 });
