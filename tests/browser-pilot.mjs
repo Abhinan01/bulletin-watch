@@ -99,7 +99,10 @@ try {
     () => desktop.getByRole('radio', { name: 'Employment-based' }).check(),
     () => desktop.locator('#area-mode').click(),
     () => desktop.locator('#column').selectOption({ index: 1 }),
-    () => desktop.locator('#edition-switch button[aria-pressed="false"]').first().click(),
+    async () => {
+      const alternate = await desktop.locator('#edition-switch option:not(:checked)').first().getAttribute('value');
+      await desktop.locator('#edition-switch').selectOption(alternate);
+    },
   ]) {
     await change();
     assert(await desktop.locator('#row-preview').isHidden(), 'A stale result remained after a changed selection');
@@ -109,7 +112,47 @@ try {
   await desktop.locator('#terms').uncheck();
   assert(await desktop.locator('#row-preview').isHidden(), 'Withdrawing agreement left the result visible');
   await desktop.emulateMedia({ colorScheme: 'dark' });
-  assert.equal(await desktop.locator('html').evaluate(root => getComputedStyle(root).backgroundColor), 'rgb(24, 24, 24)');
+  assert.equal(await desktop.locator('html').evaluate(root => getComputedStyle(root).colorScheme), 'dark');
+
+  // Simulate January publication and the Eastern-time month boundary entirely in this tab.
+  const rollover = await browser.newPage();
+  const [november, december] = seed.editions;
+  const january = { ...december, month: '2027-01' };
+  let response = { ...seed, editions: [december, january], priorEdition: november };
+  await rollover.route('**/api/bulletins', route => route.fulfill({ json: response }));
+  await rollover.clock.setFixedTime(new Date('2027-01-01T04:59:59Z'));
+  await open(rollover);
+  const picker = rollover.locator('#edition-switch');
+  assert.equal(await picker.inputValue(), '2026-12');
+  assert.match(await picker.innerText(), /January 2027 · Upcoming/);
+  await rollover.getByRole('radio', { name: 'Employment-based' }).check();
+  await rollover.locator('#category').selectOption('EB-2');
+  await rollover.locator('#terms').check();
+  await rollover.locator('#lookup-button').click();
+  assert.equal(await rollover.locator('#prior-heading').innerText(), 'November 2026');
+  assert.equal(await rollover.locator('#selected-heading').innerText(), 'December 2026');
+  assert.equal(await rollover.locator('#filing-movement').innerText(), 'No change');
+  assert.match(await rollover.locator('#upcoming').innerText(), /January 2027/);
+  await rollover.locator('#upcoming').click();
+  assert.equal(await picker.inputValue(), '2027-01');
+  assert(await rollover.locator('#row-preview').isHidden());
+  assert.equal(await rollover.locator('#edition-status').innerText(), 'Upcoming');
+  await rollover.locator('#lookup-button').click();
+  assert.equal(await rollover.locator('#prior-heading').innerText(), 'December 2026');
+  assert.equal(await rollover.locator('#selected-heading').innerText(), 'January 2027');
+  await rollover.clock.setFixedTime(new Date('2027-01-01T05:00:00Z'));
+  await rollover.goto(origin, { waitUntil: 'networkidle' });
+  assert.equal(await picker.inputValue(), '2027-01');
+  assert(await rollover.locator('#upcoming').isHidden());
+  assert(await rollover.locator('#edition-status').isHidden());
+  response = { ...seed, editions: [december] };
+  await rollover.reload({ waitUntil: 'networkidle' });
+  assert.equal(await picker.inputValue(), '2026-12');
+  assert(await rollover.locator('#stale').isVisible());
+  await rollover.locator('#terms').check();
+  await rollover.locator('#lookup-button').click();
+  assert(await rollover.locator('#prior-heading').isHidden());
+  await rollover.close();
 
   // Accept test signup requests locally; no address or message is forwarded to the Worker or relay.
   const signup = await browser.newPage();

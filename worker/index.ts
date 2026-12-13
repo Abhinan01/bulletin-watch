@@ -2,7 +2,7 @@ import { sourceReader } from './http.ts';
 import { stateBrowserReader } from './state-browser.ts';
 import { sourceDue } from './schedule.ts';
 import { fetchPublication } from './source.ts';
-import { expandRevision, latest, publish } from './store.ts';
+import { archivedPriorEdition, expandRevision, latest, publish } from './store.ts';
 import type { Env } from './store.ts';
 import { confirmationLifetime, hour } from './links.ts';
 import { operatorDetails } from './operator.ts';
@@ -64,7 +64,8 @@ export default {
       if (url.pathname==='/api/operator' && request.method==='GET') return reply(200,operator ?? null);
       if (url.pathname === '/api/bulletins' && request.method === 'GET') {
         const current = await latest(env.DB);
-        return reply(200,{...current, emailEnabled: mailReady(env)});
+        const priorEdition = await archivedPriorEdition(env.DB, current.editions);
+        return reply(200,{...current, priorEdition, emailEnabled: mailReady(env)});
       }
       if (!['/api/subscribe','/api/manage'].includes(url.pathname)) return reply(404);
       if (request.method !== 'POST') return reply(405);

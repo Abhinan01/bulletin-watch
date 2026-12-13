@@ -1,7 +1,7 @@
 import { editionFacts } from './changes.ts';
 import type { Edition, Publication } from './bulletin.ts';
 export interface Write { sql:string; values:(string|number|null)[] }
-function previousMonth(month:string) {
+export function previousMonth(month:string) {
   const date=new Date(month+'-01T12:00:00Z');
   date.setUTCMonth(date.getUTCMonth()-1);
   return date.toISOString().slice(0,7);

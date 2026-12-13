@@ -1,0 +1,71 @@
+/* Reading guide, sources, terms and subscription management */
+.prose {
+  max-width: 47rem;
+  padding-top: clamp(1.5rem, 3vw, 2.125rem);
+  font-size: 1rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.prose h1 {
+  font-size: clamp(1.875rem, 2.55vw, 2.25rem);
+  font-weight: 620;
+  letter-spacing: -.04em;
+  line-height: 1.2;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.prose h2 {
+  margin-top: 2rem;
+  font-size: 1.5rem;
+  font-weight: 630;
+  letter-spacing: -.03em;
+  line-height: 1.25;
+}
+
+.prose p { margin: .85rem 0 0 }
+.prose .intro { font-size: 1.1rem }
+.prose :is(strong, label) { font-weight: 600 }
+.prose a { font-weight: 500 }
+.prose > a { display: inline-block; margin-top: .45rem }
+.prose p:has(time), .prose #recover-status { color: var(--dim); font-size: .94rem }
+.prose #recover-status:empty { display: none }
+.prose #action { margin-top: 1rem }
+.prose form {
+  margin-top: 1.5rem;
+  border-block: 1px solid var(--rule);
+  padding-block: 1.5rem;
+}
+.prose form label { display: block; font-size: .925rem; margin: 0 }
+.prose #recover .email-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .65rem;
+  margin-top: .4rem;
+}
+.prose #prefs {
+  display: grid;
+  grid-template-columns: minmax(11rem, 1fr) minmax(0, 2fr);
+  gap: 1rem;
+  align-items: center;
+}
+.prose #recover:not([hidden]) + #prefs { margin-top: 0; border-top: 0 }
+.prose #prefs button { grid-column: 2; justify-self: start }
+.prose #prefs button[type="button"] {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: .2em;
+  padding-block: .25rem;
+}
+.prose #prefs :is(#remove-all, #confirm-delete) { color: #ffaba8 }
+:root[data-theme="light"] .prose #prefs :is(#remove-all, #confirm-delete) { color: #a22623 }
+.prose #prefs #confirm-delete { font-weight: 650 }
+
+@media (max-width: 40rem) {
+  .prose #recover .email-line, .prose #prefs { grid-template-columns: minmax(0, 1fr) }
+  .prose #prefs { gap: .4rem }
+  .prose #prefs select { margin-bottom: .65rem }
+  .prose #prefs button { grid-column: 1; min-height: 44px }
+  .prose .action { width: 100%; white-space: normal }
+}

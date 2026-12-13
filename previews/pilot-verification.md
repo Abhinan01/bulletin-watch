@@ -24,6 +24,8 @@ Desktop, 375px mobile and actual Chrome 200% zoom passed reflow checks. The keyb
 
 ## Screenshots
 
+The Index layout opens in dark mode regardless of device settings. Light mode requires an explicit choice, which is remembered when browser storage is available. The local screenshots below use the bundled data and disabled mail. The calendar test simulates an upcoming January edition, checks the default on each side of midnight Eastern, and verifies the warning when January is missing.
+
 - [Desktop lookup](pilot/desktop.png)
 - [Mobile lookup](pilot/mobile.png)
 - [Keyboard focus at Chrome 200% zoom](pilot/keyboard-200.png)
@@ -38,6 +40,7 @@ npm test
 npm run check
 npm run build
 node tests/browser-pilot.mjs
+node tests/index-theme.mjs
 npm run email:preview
 ```
 

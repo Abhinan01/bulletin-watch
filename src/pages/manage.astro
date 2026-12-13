@@ -1,7 +1,7 @@
 ---
 import Publication from '../layouts/Publication.astro';
 ---
-<Publication title="Manage email alerts"><article class="prose"><p class="eyebrow ink-red"><span class="rule"></span>Email alerts</p><h1 id="title">Manage your subscription</h1><p id="status" role="status">Open the private link in your Bulletin Watch email to manage your subscription.</p><button hidden class="action" id="action"></button>
+<Publication title="Manage email alerts"><article class="prose"><h1 id="title">Manage your subscription</h1><p id="status" role="status">Open the private link in your Bulletin Watch email to manage your subscription.</p><button hidden class="action" id="action"></button>
 <form id="recover" method="post" action="/api/manage">
   <label for="recover-email">Email address used for alerts</label>
   <div class="email-line"><input id="recover-email" type="email" autocomplete="email" required maxlength="254" />

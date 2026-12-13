@@ -1,48 +1,144 @@
 ---
 import Publication from '../layouts/Publication.astro';
 import GuideNote from '../components/GuideNote.astro';
+import Icon from '../components/Icon.astro';
 import seed from '../data/verified.json';
-import { categories, checkTime, currentMonth, editionStatus, groups, monthName, paths } from '../lib/bulletin';
+import { categories, chartNames, checkTime, currentMonth, editionStatus, groups, monthName, paths } from '../lib/bulletin';
 const e = seed.editions.find(e => e.month === currentMonth()) ?? seed.editions.at(-1)!;
 const checkedAt = e.verifiedAt ?? seed.checkedAt;
 ---
 <Publication title="Visa bulletin lookup" active="Bulletin lookup">
-<div class="edition-bar"><span class="eyebrow">Bulletin edition</span><div id="edition-switch" role="group" aria-label="Select bulletin edition">{seed.editions.map(b => <button type="button" data-month={b.month} aria-pressed={b.month === e.month}>{editionStatus(b.month)} / {monthName(b.month, true)}</button>)}</div></div>
-<section class="cover" aria-labelledby="edition-title">
-<img class="engraving" src="/ellis-island.jpg" alt="" width="960" height="320" fetchpriority="high" />
-<div class="cover-copy"><div class="eyebrow"><span class="rule"></span><span id="edition-kicker">Verified visa bulletin</span></div>
-<h1 id="edition-title">{monthName(e.month)}</h1>
-<a id="official" href={e.source} target="_blank" rel="noopener">View official bulletin <span aria-hidden="true">↗</span></a></div>
+<section class="edition" aria-labelledby="edition-title">
+  <div class="edition-name">
+    <h1 id="edition-title">U.S. Visa Bulletin</h1>
+    <div class="month">
+      <span id="edition-month">{monthName(e.month)}</span><Icon name="down"/>
+      <select id="edition-switch" aria-label="Bulletin month">
+        {seed.editions.map(b => <option value={b.month} selected={b.month === e.month}>{monthName(b.month)} · {editionStatus(b.month)}</option>)}
+      </select>
+    </div>
+    <span id="edition-status" hidden></span>
+  </div>
+  <div class="verification">
+    <span><Icon name="clock"/>Last checked <time id="checked" datetime={checkedAt}>{checkTime(checkedAt)}</time></span>
+    <a id="official" href={e.source} target="_blank" rel="noopener noreferrer">Official bulletin <Icon name="out"/></a>
+  </div>
 </section>
-<div class="verification"><span><i class="verified-dot"></i> Verified source</span><span>Last successful check <time id="checked" datetime={checkedAt}>{checkTime(checkedAt)}</time></span></div>
+<button id="upcoming" type="button" class="text-button" hidden></button>
 <p hidden id="stale" class="notice">Showing the last verified edition. Check the official source for newer information.</p>
-<noscript><p class="notice">Enable JavaScript to look up a row or request email alerts. You can also read the <a href={e.source} target="_blank" rel="noopener">official bulletin for {monthName(e.month)}</a>.</p></noscript>
-<div class="lookup-layout">
-<div class="lookup">
-<div class="section-title"><span class="eyebrow ink-red"><span class="rule"></span> Bulletin lookup</span><h2>Find your bulletin row</h2><p>Look up both cutoff dates for your selection. No email address is needed.</p></div>
-<form id="lookup-form" method="post">
-<fieldset class="field"><legend>Preference group</legend><div class="segments">{Object.entries(groups).map(([val,label]) => <label><input type="radio" name="group" value={val} checked={val==='family'}/><span>{label}</span></label>)}</div></fieldset>
-<div class="field"><label for="category">Visa category</label><select id="category" aria-describedby="category-help">{categories(e,'family').map(c => <option value={c.id}>{c.id} — {c.name}</option>)}</select>
-<p class="help" id="category-help">Family preference F1 is a green card category. F-1 student status is a separate classification.</p></div>
-<div class="field"><div class="field-heading"><label for="country" id="area-label">Country of chargeability</label><button id="area-mode" class="text-button" type="button">Choose chart column</button></div>
-<div id="country-box"><span class="search-icon" aria-hidden="true"></span><input id="country" role="combobox" aria-autocomplete="list" aria-controls="country-list" aria-expanded="false" aria-describedby="country-help mapping" autocomplete="off" spellcheck="false" value="Nepal" /><ul hidden id="country-list" role="listbox" aria-label="Countries and areas"></ul></div>
-<select id="column" hidden aria-describedby="country-help mapping"></select><p class="help" id="country-help">Usually your country of birth. Exceptions exist, including through a spouse.</p>
-<p class="mapping" id="mapping"></p></div>
-<div class="field"><label for="path">Processing path</label><select id="path">{Object.entries(paths).map(([val,label])=><option value={val}>{label}</option>)}</select></div>
-<div class="field"><label for="priority">Priority date <span class="optional">Optional</span></label><input type="date" id="priority" autocomplete="off" aria-describedby="private-help" /><p class="help" id="private-help">Compared privately in this browser. Emails include the category cutoffs and instructions for comparing your date.</p></div>
-<div class="lookup-actions">
-  <div class="terms-line"><input id="terms" type="checkbox" required autocomplete="off" aria-describedby="terms-help" /><div><label for="terms">I agree to the Terms of Service.</label> <a href="/terms/">Read the terms</a><p class="help" id="terms-help">Required for both lookup and email alerts.</p></div></div>
-  <button id="lookup-button" type="submit" class="action" aria-controls="row-preview" disabled>Look up bulletin</button>
-</div>
+<noscript><p class="notice">Enable JavaScript to look up a row or request email alerts. You can also read the <a href={e.source} target="_blank" rel="noopener noreferrer">official bulletin for {monthName(e.month)}</a>.</p></noscript>
+
+<form id="lookup-form" method="post" aria-label="Find your bulletin row">
+  <fieldset class="field">
+    <legend>Preference group</legend>
+    <div class="segments">
+      {Object.entries(groups).map(([val,label]) => <label><input type="radio" name="group" value={val} checked={val==='family'}/><span>{label}</span></label>)}
+    </div>
+  </fieldset>
+  <div class="field">
+    <label for="category">Visa category</label>
+    <div class="picker">
+      <select id="category" aria-describedby="category-help">{categories(e,'family').map(c => <option value={c.id}>{c.id} — {c.name}</option>)}</select>
+      <span class="chosen" aria-hidden="true"></span><Icon name="down"/>
+    </div>
+    <p class="help" id="category-help">Family F1 is a green card category. F-1 is a student status.</p>
+  </div>
+  <div class="field">
+    <div class="field-heading">
+      <label for="country" id="area-label">Country of chargeability</label>
+      <button id="area-mode" class="text-button" type="button">Choose chart column</button>
+    </div>
+    <div id="country-box">
+      <Icon name="search"/>
+      <input id="country" required role="combobox" aria-autocomplete="list" aria-controls="country-list" aria-expanded="false" aria-describedby="country-help mapping" autocomplete="off" spellcheck="false" value="Nepal"/>
+      <ul hidden id="country-list" role="listbox" aria-label="Countries and areas"></ul>
+    </div>
+    <div class="picker" id="column-box" hidden>
+      <select id="column" aria-describedby="mapping"></select>
+      <span class="chosen" aria-hidden="true"></span><Icon name="down"/>
+    </div>
+    <p class="help" id="country-help">Usually your country of birth. Exceptions apply.</p>
+    <p class="mapping" id="mapping"></p>
+  </div>
+  <div class="field">
+    <label for="path">Processing path</label>
+    <div class="picker">
+      <select id="path">{Object.entries(paths).map(([val,label])=><option value={val}>{label}</option>)}</select>
+      <span class="chosen" aria-hidden="true"></span><Icon name="down"/>
+    </div>
+  </div>
+  <div class="field">
+    <label for="priority">Priority date <span class="optional">Optional</span></label>
+    <input type="date" id="priority" autocomplete="off" aria-describedby="private-help"/>
+    <p class="help" id="private-help"><Icon name="lock"/>Stays in your browser</p>
+  </div>
+  <div class="lookup-actions">
+    <div class="terms-line">
+      <input id="terms" type="checkbox" required autocomplete="off" aria-labelledby="agree terms-name" aria-describedby="terms-help"/>
+      <div><label for="terms" id="agree">I agree to the</label> <a id="terms-name" href="/terms/">Terms of Service</a></div>
+      <span class="sr-only" id="terms-help">Required for lookup and email alerts.</span>
+    </div>
+    <button id="lookup-button" type="submit" class="action" aria-controls="row-preview" disabled>Look up bulletin <Icon name="arrow"/></button>
+  </div>
 </form>
-<p id="lookup-status" class="help" role="status"></p>
-<section hidden id="row-preview" class="row-preview" aria-labelledby="preview-title"><div class="row-heading"><h2 id="preview-title" tabindex="-1">Your bulletin row</h2><span id="preview-month"></span></div>
-<p id="summary"></p><div class="date-grid">{(['filing','final'] as const).map(kind => <div><h3>{kind==='filing'?'Dates for Filing':'Final Action Dates'}</h3><strong id={kind}></strong><p class="comparison" id={kind+'-compare'}></p></div>)}</div>
-<p class="help" id="official-column"></p><p id="path-note"></p><div class="sources"><a id="row-source" href={e.source} target="_blank" rel="noopener">Official bulletin ↗</a><a id="path-source" href="/guide/">Reading guide</a></div>
+<p id="lookup-status" class="notice" role="status"></p>
+
+<GuideNote />
+<section hidden id="row-preview" aria-labelledby="preview-title">
+  <div class="row-heading">
+    <h2 id="preview-title" tabindex="-1">
+      <span class="sr-only">Your bulletin row for <span id="preview-month"></span></span>
+      <span id="summary"><span id="row-category"></span><span class="separator"> / </span><span id="row-area"></span></span>
+    </h2>
+    <p id="official-column"></p>
+  </div>
+  <table id="cutoffs">
+    <thead><tr>
+      <th scope="col">Chart</th>
+      <th scope="col" class="prior" id="prior-heading"></th>
+      <th scope="col" class="selected" id="selected-heading"></th>
+      <th scope="col" class="movement">Change</th>
+    </tr></thead>
+    <tbody>
+      {(['filing','final'] as const).map(kind =>
+        <tr>
+          <th scope="row">{chartNames[kind]}<span class="comparison" id={kind+'-compare'}></span></th>
+          <td class="prior" id={kind+'-prior'}></td>
+          <td class="selected" id={kind}></td>
+          <td class="movement" id={kind+'-movement'}></td>
+        </tr>
+      )}
+    </tbody>
+  </table>
+  <div class="row-details">
+    <p id="path-note"></p>
+    <div class="sources">
+      <a id="row-source" href={e.source} target="_blank" rel="noopener noreferrer">State Department <Icon name="out"/></a>
+      <a id="path-source" href="/guide/">Reading guide</a>
+    </div>
+  </div>
+  <div id="row-notes" class="help"></div>
 </section>
-<section class="subscribe"><h2>Follow this row</h2><p>Get each new monthly bulletin, even when your row stays the same. We’ll also email you when its cutoffs change. Confirm by email before alerts start. You can unsubscribe from any alert. <a href="/sources/#privacy">Read the privacy notice</a>.</p>
-<p class="help">We check every 10 minutes midmonth and every 30 minutes during the first 10 and last 5 days of the month. Checks pause on weekends (Eastern time). Weekend updates wait until Monday. Verification and email limits can delay alerts.</p>
-<p class="help" id="email-availability" role="status"></p><form id="signup" method="post" action="/api/subscribe" novalidate><label for="email">Email address</label><div class="email-line"><input id="email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="254" /><button id="signup-button" type="submit" disabled>Email me when this changes</button></div></form><p id="signup-status" role="status"></p></section>
-</div><GuideNote /></div>
+
+<section class="subscribe" aria-labelledby="alerts-title">
+  <div>
+    <h2 id="alerts-title">Email alerts</h2>
+    <p>Get each new monthly bulletin, even when your dates stay the same, plus corrections for your row.</p>
+  </div>
+  <form id="signup" method="post" action="/api/subscribe" novalidate>
+    <label class="sr-only" for="email">Email address</label>
+    <div class="email-line">
+      <input id="email" type="email" autocomplete="email" placeholder="Your email address" required maxlength="254" aria-describedby="email-help"/>
+      <button class="action" id="signup-button" type="submit" disabled>Email me when this changes</button>
+    </div>
+    <p class="help" id="email-help">Alerts include both cutoffs and comparison instructions. Your priority date stays private.</p>
+    <p class="help" id="email-availability" role="status"></p>
+    <p id="signup-status" role="status"></p>
+  </form>
+  <div class="delivery-note">
+    <p>Agree to the terms above and confirm by email to start alerts. Check your spam folder if needed. Unsubscribe from any alert. <a href="/sources/#privacy">Privacy notice</a></p>
+    <p>We check every 10 minutes midmonth and every 30 minutes during the first 10 and last 5 days. Weekend updates wait until Monday (Eastern time). Verification and email limits may delay alerts.</p>
+  </div>
+</section>
 <script>import '../lib/lookup';</script>
 </Publication>

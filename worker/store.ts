@@ -1,8 +1,8 @@
 import { renderAlert } from '../src/lib/email.ts';
 import { eventFor } from '../src/lib/changes.ts';
-import { archiveQuery, publicationWrites } from '../src/lib/publication-update.ts';
+import { archiveQuery, previousMonth, publicationWrites } from '../src/lib/publication-update.ts';
 import seed from '../src/data/verified.json' with { type: 'json' };
-import { paths } from '../src/lib/bulletin.ts';
+import { currentMonth, isoCutoff, paths } from '../src/lib/bulletin.ts';
 import { mergeUscisGuidance } from './guidance.ts';
 import type { Edition, Group, Publication } from '../src/lib/bulletin.ts';
 export interface Env extends Cloudflare.Env { MAILAPP_SECRET?: string; MAILAPP_URL?: string }
@@ -20,6 +20,32 @@ export async function latest(db: D1Database): Promise<Publication> {
     e.notes ??= seedEdition?.notes;
   }
   return data;
+}
+// Keep comparison data separate from the editions offered for signup and polling.
+export async function archivedPriorEdition(db: D1Database, editions: Edition[]): Promise<Edition | undefined> {
+  const current = currentMonth();
+  const prior = previousMonth(current);
+  if (!editions.some(e => e.month === current) || editions.some(e => e.month === prior)) return;
+  try {
+    const payload = await db.prepare('SELECT edition FROM edition_history WHERE month=?').bind(prior).first<string>('edition');
+    if (!payload) return;
+    const archived: Edition = JSON.parse(payload);
+    if (archived.month !== prior || !archived.verifiedAt || !Number.isFinite(Date.parse(archived.verifiedAt))) return;
+    if (!archived.source.startsWith('https://travel.state.gov/')) return;
+    for (const group of [archived.family, archived.employment]) {
+      for (const chart of [group.filing, group.final]) {
+        if (!Array.isArray(chart.columns) || !chart.columns.length ||
+            !chart.columns.every(column => typeof column === 'string' && column.trim())) return;
+        const rows = Object.values(chart.rows);
+        if (!rows.length || rows.some(values => !Array.isArray(values) || values.length !== chart.columns.length ||
+            values.some(value => typeof value !== 'string' || !['C', 'U'].includes(value) && !isoCutoff(value)))) return;
+      }
+    }
+    return archived;
+  } catch {
+    // A missing or unreadable archive should never hide the latest bulletin.
+    return;
+  }
 }
 export async function publish(db: D1Database, next: Publication, observed?:Publication) {
   const baseline=await db.prepare('INSERT OR IGNORE INTO publication VALUES(1,?,?)').bind(next.checkedAt,JSON.stringify(next)).run();

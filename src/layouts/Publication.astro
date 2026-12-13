@@ -1,47 +1,103 @@
 ---
+import Icon from '../components/Icon.astro';
 import '../styles/publication.css';
+import '../styles/reference.css';
 interface Props { title: string; active?: string }
 const { title, active } = Astro.props;
 const nav = [['/', 'Bulletin lookup'], ['/guide/', 'Reading guide'], ['/sources/', 'Sources']];
 ---
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="color-scheme" content="light dark" /><meta name="description" content="Look up U.S. immigrant Visa Bulletin cutoffs, compare a priority date privately, and follow a bulletin row by email." />
-<title>{title} · Bulletin Watch</title><link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-<script is:inline>
-  try {
-    const saved = localStorage.getItem('bulletin-watch-theme');
-    if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
-  } catch {}
-</script>
-</head><body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="mast"><div class="shell mast-inner"><a class="brand" href="/"><span class="paper-mark" aria-hidden="true"><i></i></span>Bulletin Watch</a>
-<nav aria-label="Main navigation">{nav.map(([url, name]) => <a href={url} aria-current={active === name ? 'page' : undefined}>{name}</a>)}</nav>
-<div class="theme-control" hidden><label for="theme">Theme</label>
-<select id="theme"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></div></div></header>
-<script>
-  const picker = document.querySelector<HTMLSelectElement>('#theme')!;
-  const root = document.documentElement;
-  function apply(value: string | null) {
-    if (value === 'light' || value === 'dark') root.dataset.theme = value;
-    else delete root.dataset.theme;
-    picker.value = root.dataset.theme ?? 'system';
-  }
-  apply(root.dataset.theme ?? null);
-  picker.parentElement!.hidden = false;
-  picker.addEventListener('change', () => {
-    apply(picker.value);
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <script is:inline>
+    // Read only a deliberate light selection before the browser paints the page.
     try {
-      if (picker.value === 'system') localStorage.removeItem('bulletin-watch-theme');
-      else localStorage.setItem('bulletin-watch-theme', picker.value);
+      if (localStorage.getItem('bulletin-watch-theme') === 'light') {
+        document.documentElement.dataset.theme = 'light';
+        document.querySelector('meta[name="color-scheme"]').content = 'light';
+      }
     } catch {}
+  </script>
+  <meta name="description" content="Look up U.S. immigrant Visa Bulletin cutoffs, compare a priority date privately, and follow a bulletin row by email." />
+  <title>{title} · Bulletin Watch</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="preload" href="/fonts/ibm-plex-sans.woff2" as="font" type="font/woff2" crossorigin="anonymous" />
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="mast">
+  <div class="shell mast-inner">
+    <a class="brand" href="/"><Icon name="index"/>Bulletin Watch</a>
+    <nav id="navigation" aria-label="Main navigation">
+      {nav.map(([url, name]) => <a href={url} aria-current={active === name ? 'page' : undefined}>{name}</a>)}
+      <a href="/manage/" class="mobile-manage">Manage alerts</a>
+    </nav>
+    <div class="tools">
+      <a href="/manage/" class="manage-link"><Icon name="mail"/>Manage alerts</a>
+      <button type="button" id="theme" hidden aria-label="Switch to light mode"><Icon name="sun"/><Icon name="moon"/></button>
+      <button type="button" id="menu" hidden aria-expanded="false" aria-controls="navigation" aria-label="Menu"><Icon name="menu"/><Icon name="close"/></button>
+    </div>
+  </div>
+</header>
+<script>
+  const root = document.documentElement;
+  const toggle = document.querySelector<HTMLButtonElement>('#theme')!;
+  const scheme = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')!;
+  const key = 'bulletin-watch-theme';
+  function apply(value?: string | null) {
+    const light = value === 'light';
+    scheme.content = root.dataset.theme = light ? 'light' : 'dark';
+    toggle.title = light ? 'Switch to dark mode' : 'Switch to light mode';
+    toggle.setAttribute('aria-label', toggle.title);
+  }
+  apply(root.dataset.theme);
+  toggle.hidden = false;
+  toggle.addEventListener('click', () => {
+    const value = root.dataset.theme === 'light' ? 'dark' : 'light';
+    apply(value);
+    try { localStorage.setItem(key, value); } catch {}
   });
   window.addEventListener('storage', event => {
-    if (event.key === 'bulletin-watch-theme' || event.key === null) apply(event.newValue);
+    if (event.key === key || event.key === null) apply(event.newValue);
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) {
+      try { apply(localStorage.getItem(key)); } catch {}
+    }
+  });
+
+  const menu = document.querySelector<HTMLButtonElement>('#menu')!;
+  const nav = document.getElementById('navigation')!;
+  function expand(open: boolean) {
+    menu.setAttribute('aria-expanded', String(open));
+    nav.classList.toggle('open', open);
+  }
+  menu.hidden = false;
+  menu.addEventListener('click', () => {
+    const open = !nav.classList.contains('open');
+    expand(open);
+    if (open) nav.querySelector('a')?.focus();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && nav.classList.contains('open')) {
+      expand(false);
+      menu.focus();
+    }
+  });
+  document.addEventListener('click', event => {
+    if (!menu.contains(event.target as Node)) expand(false);
+  });
+  document.addEventListener('focusin', event => {
+    if (event.target !== menu && !nav.contains(event.target as Node)) expand(false);
   });
 </script>
 <main class="shell" id="main"><slot /></main>
-<footer class="shell"><span class="footer-brand">Bulletin Watch</span><span>An independent Visa Bulletin reference</span><a href="/manage/">Manage email alerts</a><a href="/sources/#privacy">Privacy &amp; sources</a><a href="/terms/" aria-current={Astro.url.pathname === '/terms/' ? 'page' : undefined}>Terms of Service</a></footer>
+<footer class="shell">
+  <span>Independent of USCIS and the U.S. Department of State.</span>
+  <a href="/manage/">Manage alerts</a>
+  <a href="/sources/#privacy">Sources &amp; privacy</a>
+  <a href="/terms/" aria-current={Astro.url.pathname === '/terms/' ? 'page' : undefined}>Terms of Service</a>
+</footer>
 </body></html>

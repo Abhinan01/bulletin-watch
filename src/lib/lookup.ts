@@ -1,12 +1,15 @@
 import seed from '../data/verified.json';
-import { selectionFacts, chartNames, categories, checkTime, columnFor, compareDate, countries, currentMonth, displayCutoff, editionStatus, monthName, normalize, uscisUrl } from './bulletin';
-import type { Group, Publication, Selection } from './bulletin';
+import { selectionFacts, chartNames, categories, checkTime, columnFor, compareDate, countries, currentMonth, editionStatus, monthName, normalize, uscisUrl } from './bulletin';
+import { fullDate, movement } from './email';
+import { previousMonth } from './publication-update';
+import type { Edition, Group, Publication, Selection } from './bulletin';
 import { TERMS_VERSION } from './terms';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const select = (id: string) => el<HTMLSelectElement>(id);
 const input = (id: string) => el<HTMLInputElement>(id);
-let publication: Publication = seed;
+type PublicBulletins = Publication & { priorEdition?: Edition; emailEnabled?: boolean };
+let publication: PublicBulletins = seed;
 let emailEnabled = false;
 function preferredMonth() {
   return publication.editions.find(b => b.month === currentMonth())?.month ?? publication.editions.at(-1)!.month;
@@ -30,6 +33,7 @@ let mailStatus = 'Checking email availability…';
 function invalidateRow(message = 'Your selection changed. Look up the bulletin again to see this row.') {
   if (row.hidden) return;
   row.hidden = true;
+  el('reference').hidden = false;
   el('lookup-status').textContent = message;
 }
 
@@ -51,6 +55,10 @@ function updateMailAvailability() {
 function updateSelection() {
   invalidateRow();
   const s = selection();
+  // Preserve a native select while wrapping the visible label on narrow screens.
+  for (const field of [categoryField, column, select('path')]) {
+    field.nextElementSibling!.textContent = field.selectedOptions[0]?.textContent ?? '';
+  }
   const charts = edition()[group];
   const columns = columnLabel(columnFor(charts.filing.columns, s.area, manual), columnFor(charts.final.columns, s.area, manual));
   country.setCustomValidity(!manual && !area ? 'Choose a country or area from the list.' : '');
@@ -68,63 +76,98 @@ function updateFields() {
   setOptions(categoryField, categories(e, group).map(c => [c.id, c.id + ' — ' + c.name]));
   const cols = new Set([...e[group].filing.columns, ...e[group].final.columns]);
   setOptions(column, [...cols].map(c => [c,c]));
-  const family = group === 'family';
-  el('category-help').textContent = family ? 'Family preference F1 is a green card category. F-1 student status is a separate classification.' : 'Other Workers and each EB-5 investment category have their own chart rows.';
+  el('category-help').hidden = group !== 'family';
   updateSelection();
 }
+
 function renderRow() {
   const e = edition(), s = selection(), facts = selectionFacts(e, s);
+  const priorMonth = previousMonth(month);
+  const prior = publication.editions.find(b => b.month === priorMonth)
+    ?? (publication.priorEdition?.month === priorMonth ? publication.priorEdition : undefined);
+  const before = prior && selectionFacts(prior, s);
+  const table = el('cutoffs');
+  table.classList.toggle('compare', !!before);
+  for (const cell of table.querySelectorAll<HTMLElement>('.prior, .movement')) cell.hidden = !before;
+  el('prior-heading').textContent = monthName(priorMonth);
+  el('selected-heading').textContent = monthName(month);
   for (const kind of ['filing', 'final'] as const) {
-    const cell = facts[kind];
-    el(kind).textContent = displayCutoff(cell.value);
-    el(kind + '-compare').textContent = compareDate(cell.value, input('priority').value);
+    const value = facts[kind].value;
+    el(kind).textContent = fullDate(value);
+    el(kind).dataset.period = monthName(month);
+    el(kind + '-compare').textContent = compareDate(value, input('priority').value);
+    el(kind + '-prior').dataset.period = monthName(priorMonth);
+    el(kind + '-prior').textContent = before ? fullDate(before[kind].value) : '';
+    el(kind + '-movement').textContent = before ? movement(before[kind].value, value) : '';
   }
   const columns = columnLabel(facts.filing.column, facts.final.column);
-  el('official-column').textContent = 'Official column · ' + (columns ?? 'No matching column');
-  el('summary').textContent = s.category + ' · ' + (manual ? s.area : countries.get(s.area));
-  el('preview-month').textContent = monthName(month, true);
+  el('official-column').textContent = manual ? 'Manual chart column' : columns ?? 'No matching column';
+  el('row-category').textContent = s.category;
+  el('row-area').textContent = manual ? s.area : countries.get(s.area)!;
+  el('preview-month').textContent = monthName(month);
   const path = s.path;
+  const note = el('path-note');
   const details: string[] = [];
   if (path === 'adjustment') {
     if (facts.kind && facts.decision) {
-      details.push('USCIS filing chart for ' + monthName(month) + ' · ' + chartNames[facts.kind] +
-        ' · Your category cutoff: ' + displayCutoff(facts.cutoff) + '. Verified ' + checkTime(facts.decision.verifiedAt) + '.');
+      const label = document.createElement('strong');
+      label.textContent = 'USCIS filing chart';
+      const value = document.createElement('span');
+      value.textContent = chartNames[facts.kind] + ' · ' + fullDate(facts.cutoff);
+      note.replaceChildren(label, value);
+      if (facts.decision.verifiedAt !== e.verifiedAt) {
+        details.push('USCIS chart verified ' + checkTime(facts.decision.verifiedAt) + '.');
+      }
     } else {
-      details.push(e.uscisPending?.[group]
+      note.textContent = e.uscisPending?.[group]
         ? 'USCIS has not yet confirmed which chart applies for this month.'
-        : 'We could not verify the USCIS chart choice.');
+        : 'We could not verify the USCIS chart choice.';
     }
+  } else {
+    note.textContent = path === 'consular'
+      ? 'The State Department publishes both charts. Follow your individual National Visa Center instructions.'
+      : 'Dates for Filing covers the filing stage. Final Action Dates covers visa number availability.';
   }
-  if(facts.exception) details.push(facts.exception);
+  if (facts.exception) details.push(facts.exception);
   details.push(...(facts.notes ?? ['Row footnotes have not been verified for this edition.']));
-  el('path-note').textContent=details.join(' ');
+  el('row-notes').replaceChildren(...details.map(text => {
+    const p = document.createElement('p');
+    p.textContent = text;
+    return p;
+  }));
   const pathSource = el<HTMLAnchorElement>('path-source');
   pathSource.href = path === 'adjustment' ? facts.decision?.source ?? e.uscisPending?.[group]?.source ?? uscisUrl : '/guide/';
   pathSource.textContent = path === 'adjustment' ? 'USCIS filing charts ↗' : 'Reading guide';
   if (path === 'adjustment') {
     pathSource.target = '_blank';
-    pathSource.rel = 'noopener';
+    pathSource.rel = 'noopener noreferrer';
   } else {
     pathSource.removeAttribute('target');
     pathSource.removeAttribute('rel');
   }
   el<HTMLAnchorElement>('row-source').href = e.source;
   el('lookup-status').textContent = '';
+  el('reference').hidden = true;
   row.hidden = false;
-  el('preview-title').focus();
+  el('preview-title').focus({preventScroll:true});
+  row.scrollIntoView({block:'nearest'});
 }
+
 function renderEdition() {
   const e = edition();
-  el('edition-switch').replaceChildren(...publication.editions.map(b => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = editionStatus(b.month) + ' / ' + monthName(b.month, true);
-    btn.dataset.month = b.month;
-    btn.setAttribute('aria-pressed', String(b.month === month));
-    return btn;
-  }));
-  el('edition-kicker').textContent = editionStatus(month) + ' visa bulletin';
-  el('edition-title').textContent = monthName(month);
+  const picker = select('edition-switch');
+  setOptions(picker, publication.editions.map(b => [b.month, monthName(b.month) + ' · ' + editionStatus(b.month)]));
+  picker.value = month;
+  picker.disabled = publication.editions.length < 2;
+  const status = editionStatus(month);
+  el('edition-month').textContent = monthName(month);
+  el('edition-status').hidden = status === 'Current';
+  el('edition-status').textContent = status;
+  const next = publication.editions.find(b => editionStatus(b.month) === 'Upcoming');
+  const upcoming = el('upcoming');
+  upcoming.hidden = !next || month === next.month;
+  upcoming.dataset.month = next?.month ?? '';
+  upcoming.textContent = next ? 'Upcoming bulletin · ' + monthName(next.month) + ' →' : '';
   el<HTMLAnchorElement>('official').href = e.source;
   el('checked').textContent = checkTime(e.verifiedAt ?? publication.checkedAt);
   el<HTMLTimeElement>('checked').dateTime = e.verifiedAt ?? publication.checkedAt;
@@ -187,7 +230,8 @@ country.addEventListener('keydown', event => {
 el('country-list').addEventListener('pointerdown', event => { event.preventDefault(); });
 el('country-list').addEventListener('click', event => { const code = (event.target as HTMLElement).dataset.code; if (code) choose(code); });
 el('area-mode').addEventListener('click', () => {
-  manual = !manual; closeList(); el('country-box').hidden = manual; column.hidden = !manual;
+  manual = !manual; closeList(); el('country-box').hidden = manual; el('column-box').hidden = !manual;
+  el('country-help').hidden = manual;
   country.disabled = manual;
   el<HTMLLabelElement>('area-label').htmlFor = manual ? 'column' : 'country';
   el('area-label').textContent = manual ? 'Official chart column' : 'Country of chargeability';
@@ -195,14 +239,17 @@ el('area-mode').addEventListener('click', () => {
   updateSelection();
   (manual ? column : country).focus();
 });
-el('edition-switch').addEventListener('click', event => {
-  const picked = (event.target as HTMLElement).closest('button')?.dataset.month;
-  if (!picked) return;
+function selectEdition(value: string) {
   editionPicked = true;
-  if (picked === month) return;
-  month = picked;
+  month = value;
   renderEdition();
-  el('edition-switch').querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
+}
+select('edition-switch').addEventListener('change', () => selectEdition(select('edition-switch').value));
+el('upcoming').addEventListener('click', () => {
+  const upcoming = el('upcoming').dataset.month;
+  if (!upcoming) return;
+  selectEdition(upcoming);
+  select('edition-switch').focus();
 });
 document.querySelectorAll<HTMLInputElement>('[name="group"]').forEach(radio => radio.addEventListener('change', () => { group = radio.value as Group; updateFields(); }));
 for (const id of ['category','column','path']) el(id).addEventListener('change', updateSelection);
@@ -248,11 +295,11 @@ renderEdition();
 el<HTMLButtonElement>('lookup-button').disabled = false;
 fetch('/api/bulletins').then(async res => {
   if (!res.ok) throw Error('Offline');
-  const latest: Publication & { emailEnabled?: boolean } = await res.json();
+  const latest: PublicBulletins = await res.json();
   emailEnabled = latest.emailEnabled === true;
   mailStatus = emailEnabled ? '' : 'Email signup is currently paused.';
   if (latest.editions.length && Date.parse(latest.checkedAt) >= Date.parse(publication.checkedAt) &&
-      JSON.stringify(latest.editions) !== JSON.stringify(publication.editions)) {
+      (JSON.stringify(latest.editions) !== JSON.stringify(publication.editions) || latest.priorEdition)) {
     invalidateRow('Updated bulletin data is available. Look up your row again.');
     const previous = month; publication = latest;
     month = editionPicked && latest.editions.some(e => e.month === previous) ? previous : preferredMonth();

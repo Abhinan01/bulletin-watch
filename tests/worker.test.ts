@@ -83,6 +83,37 @@ function testInbox(env:Env) {
 const testSelection={month:'2026-11',group:'employment',category:'EB-2',area:'NP',manual:false,path:'adjustment'};
 const acceptedSelection={...testSelection,acceptedTermsVersion:TERMS_VERSION};
 
+test('public lookup only supplements a missing previous calendar month with verified archive data',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-20T12:00:00Z')});
+  const {db,env}=database();
+  t.after(()=>db.close());
+  const [november,december]=seed.editions;
+  const get=async()=>{
+    const response=await worker.fetch(new Request('http://localhost/api/bulletins'),env,{} as ExecutionContext);
+    assert.equal(response.status,200);
+    return await response.json() as {editions:Edition[];priorEdition?:Edition};
+  };
+  await publish(env.DB,seed);
+  const prepare=t.mock.method(env.DB,'prepare');
+  assert.equal('priorEdition' in await get(),false);
+  assert(!prepare.mock.calls.some(call=>call.arguments[0].includes('edition_history')));
+
+  await publish(env.DB,{checkedAt:new Date().toISOString(),editions:[december]});
+  const result=await get();
+  assert.deepEqual(result.editions,[december]);
+  assert.deepEqual(result.priorEdition,november);
+  const broken=structuredClone(november);
+  broken.family.filing.rows.F1[0]='unverified';
+  for(const invalid of [JSON.stringify(december),JSON.stringify({...november,verifiedAt:null}),JSON.stringify(broken),'malformed']){
+    db.prepare('UPDATE edition_history SET edition=? WHERE month=?').run(invalid,november.month);
+    assert.equal('priorEdition' in await get(),false);
+  }
+  db.exec('DELETE FROM edition_history');
+  assert.equal('priorEdition' in await get(),false);
+  db.exec('DROP TABLE edition_history');
+  assert.deepEqual((await get()).editions,[december]);
+});
+
 test('private confirmation links, quota exhaustion and recovery without address disclosure',async t=>{
   t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-28T12:00:00Z')});
   const {env,db}=database();
