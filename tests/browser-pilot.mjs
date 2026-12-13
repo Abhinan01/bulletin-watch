@@ -29,6 +29,12 @@ async function checkReflow(page) {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Content exceeds the viewport');
 }
 
+// Keep the documentation images independent of the local D1 history and today's date.
+async function useScreenshotEdition(page) {
+  await page.clock.setFixedTime(new Date('2026-12-13T18:00:00Z'));
+  await page.route('**/api/bulletins', route => route.fulfill({ json: { ...seed, emailEnabled: false } }));
+}
+
 async function settleScreenshot(page, targetId) {
   await page.evaluate(async id => {
     await document.fonts.ready;
@@ -65,6 +71,11 @@ async function open(page) {
 }
 
 try {
+  const bulletins = await fetch(origin + '/api/bulletins', { redirect: 'error' });
+  assert.equal(bulletins.status, 200, 'Local Worker could not load the bulletin');
+  const publication = await bulletins.json();
+  assert(publication.editions.length && publication.checkedAt, 'Missing bulletin data');
+
   const noScript = await browser.newPage({ javaScriptEnabled: false });
   await open(noScript);
   assert(await noScript.locator('#row-preview').isHidden(), 'The page revealed a row before JavaScript loaded');
@@ -72,6 +83,7 @@ try {
   await noScript.close();
 
   const desktop = await browser.newPage({ viewport: { width: 1280, height: 980 }, colorScheme: 'light' });
+  await useScreenshotEdition(desktop);
   await open(desktop);
   await checkReflow(desktop);
   assert.equal(await desktop.locator('#terms').isChecked(), false);
@@ -285,6 +297,7 @@ try {
   await offline.close();
 
   const mobile = await browser.newPage({ viewport: { width: 375, height: 850 }, isMobile: true, hasTouch: true, colorScheme: 'light' });
+  await useScreenshotEdition(mobile);
   await open(mobile);
   const termsLink = mobile.locator('#lookup-form a[href="/terms/"]');
   assert(await termsLink.isVisible());
@@ -313,6 +326,7 @@ try {
     const zoom = zoomContext.pages()[0];
     await zoom.goto('chrome://settings/appearance');
     await zoom.evaluate(() => chrome.settingsPrivate.setDefaultZoom(2));
+    await useScreenshotEdition(zoom);
     for (const path of ['/', '/guide/', '/sources/', '/terms/', '/manage/']) {
       const response = await zoom.goto(origin + path, { waitUntil: 'networkidle' });
       assert.equal(response.status(), 200, 'Unavailable page ' + path);
