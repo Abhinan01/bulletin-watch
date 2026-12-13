@@ -11,7 +11,7 @@ The December 13, 2026 review used Node 24, Wrangler and Chrome. Local checks use
 | Delivery failure and unsubscribe | Quota exhaustion left work queued. Delivery resumed after simulated quota recovery. Unsubscribing while a job was queued removed it. An ambiguous outcome was held without resending. |
 | Existing database | A migration test preserved the confirmed selection and queued alert while removing raw tokens and stored email bodies. |
 | Browser | Verified desktop and 375px mobile, keyboard-only country lookup with visible focus, Chrome’s actual 200% page zoom and reflow across all five pages. Also checked dark appearance and local-only priority dates. |
-| Email preview | Rendered at 375px with images disabled. The markup contained both chart dates, the verified sample USCIS cutoff, source links, and management links. |
+| Email preview | Rendered at 320, 375, 540, 600 and 900 pixels in light and dark mode with images and network access disabled. The markup contained both chart dates, the verified sample USCIS cutoff, source links, and management links. |
 | Menus and calendar | Compared panel colors, borders, type and corner radii with country search in both themes. Tested touch, keyboard, invalid dates, month and year navigation, cutoff comparisons and preference changes. |
 
 These checks do not send live messages. See the [agency access review](../LAUNCH.md#agency-data-and-access) for source settings.
@@ -32,7 +32,9 @@ The bulletin month test simulates January and February releases. It checks the C
 - [Desktop lookup](pilot/desktop.png)
 - [Mobile lookup](pilot/mobile.png)
 - [Keyboard focus at Chrome 200% zoom](pilot/keyboard-200.png)
-- [Rendered example email](eb2-nepal.png) and [plain text](eb2-nepal.txt)
+- Example email in light mode on [mobile](eb2-nepal.png) and [desktop](eb2-nepal-desktop.png)
+- Example email in dark mode on [mobile](eb2-nepal-dark.png) and [desktop](eb2-nepal-desktop-dark.png)
+- [Plain-text email](eb2-nepal.txt)
 
 ## Reproduce
 
@@ -46,6 +48,7 @@ node tests/browser-pilot.mjs
 node tests/index-theme.mjs
 node tests/pickers.mjs
 npm run email:preview
+node scripts/preview-email-browser.mjs
 ```
 
 The browser script uses the installed Chrome application and defaults to macOS’s standard Chrome path. Set `CHROME_PATH` to your executable if needed. Set `PILOT_TEST_ORIGIN` if your local Worker prints a port other than 8787.

@@ -1,4 +1,4 @@
-import { countries, paths } from '../src/lib/bulletin.ts';
+import { renderSubscriptionEmail } from '../src/lib/email.ts';
 import { validSelection } from './selection.ts';
 import { sendMail, type Transport } from './relay.ts';
 import { latest, renderQueuedAlert, type Env, type Subscriber } from './store.ts';
@@ -130,22 +130,9 @@ const activeJob=`FROM mail m JOIN subscriptions s ON s.id=m.subscriber
     OR (m.event!='confirm' AND s.confirmed_at IS NOT NULL))`;
 
 async function outgoing(env:Env,job:Queued,token:string) {
-  const link=env.PUBLIC_ORIGIN+'/manage/#';
-  const selection = job.category + ' · ' + (job.manual ? job.area : countries.get(job.area) ?? job.area) + ' · ' + paths[job.path];
-  if(job.event==='confirm') return {
-    subject:'Confirm your Bulletin Watch subscription',
-    body:['You requested email alerts from Bulletin Watch for this selection.',selection,
-      'Open this private link and select “Confirm email alerts” within 48 hours of your request.\n'+link+'confirm/'+token,
-      'Once you confirm, you’ll receive each new monthly bulletin, even if your dates stay the same, and updates that affect your selection. You can unsubscribe from any alert.',
-      'If you didn’t request these alerts, ignore this email. Alerts start only after you confirm.'].join('\n\n'),html:''
-  };
-  if(job.event==='manage') return {
-    subject:'Manage your Bulletin Watch alerts',
-    body:['Your Bulletin Watch alerts are active for this selection.',selection,
-      'Use this link to change your preferences or delete all subscriptions for this email address.\n'+link+'preferences/'+token,
-      'To stop alerts for this selection only, open this link and select “Unsubscribe”.\n'+link+'unsubscribe/'+token,
-      'These links are private and expire after 90 days. If you didn’t request this email, ignore it. Your preferences will stay the same.'].join('\n\n'),html:''
-  };
+  if (job.event === 'confirm' || job.event === 'manage') {
+    return renderSubscriptionEmail(job.event, job, env.PUBLIC_ORIGIN, token);
+  }
   return renderQueuedAlert(env,job.event,job,token);
 }
 

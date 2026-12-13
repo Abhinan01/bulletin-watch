@@ -35,7 +35,7 @@ Your subscription continues across months until you unsubscribe or delete it. Yo
 
 Each alert includes both entries, changes from the previous month when available, applicable notes and official links. Corrections compare the original and revised entries for the same month.
 
-[See a sample alert](previews/eb2-nepal.png) · [Read the plain-text example](previews/eb2-nepal.txt)
+See the same example alert on [mobile](previews/eb2-nepal.png) or [desktop](previews/eb2-nepal-desktop.png). You can also preview [dark mode on mobile](previews/eb2-nepal-dark.png), [dark mode on desktop](previews/eb2-nepal-desktop-dark.png) or the [plain-text email](previews/eb2-nepal.txt).
 
 Use the private links in an alert to edit preferences, unsubscribe from that selection or delete all subscriptions for your address. If your management link expires, [request a new one](https://bulletin-watch.bulletin-watch.workers.dev/manage/).
 
@@ -70,7 +70,7 @@ npm run build
 npm run email:preview
 ```
 
-Open `previews/eb2-nepal.html` in a browser. The preview uses example data and inactive subscription links.
+Open `previews/eb2-nepal.html` in a browser. The preview uses example data and inactive subscription links. To check both themes and save phone and desktop screenshots using Chrome, run `node scripts/preview-email-browser.mjs`. Set `CHROME_PATH` if Chrome is installed outside the default macOS location.
 
 [Browser checks and screenshots](previews/pilot-verification.md) · [Operations guide](docs/operations.md) · [Deployment checklist](LAUNCH.md)
 

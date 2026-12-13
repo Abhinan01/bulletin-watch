@@ -14,7 +14,7 @@ test('alerts answer the five reader questions in order in both formats',()=>{
     const alert=renderAlert({...sample,selection:{...selection,path}})!;
     for(const output of [alert.body,alert.html]){
       const guidance=path==='adjustment'?'We could not verify the USCIS chart choice':path==='consular'?'Follow the NVC instructions sent for your case':'The Dates for Filing chart covers the filing or document stage.';
-      const parts=['In the new December 2026 Visa Bulletin for EB-2 (Nepal)','All Chargeability Areas Except Those Listed','Dates for Filing','strictly earlier',guidance,uscisUrl,'Manage preferences','Unsubscribe'];
+      const parts=['In the new December 2026 Visa Bulletin for EB-2 (Nepal)','All Chargeability Areas Except Those Listed','Dates for Filing',guidance,'strictly earlier',uscisUrl,'Manage preferences','Unsubscribe'];
       let last=-1;
       for(const part of parts) {
         const index=output.indexOf(part,last+1);
@@ -24,7 +24,8 @@ test('alerts answer the five reader questions in order in both formats',()=>{
       assert.match(output,/C means Current/);
       assert.match(output,/U means Unavailable/);
       assert.match(output,/1 April 2025/);
-      assert.match(output,/Bulletin Watch checked the State Department bulletin/);
+      assert.match(output,/State Department Visa Bulletin/);
+      assert.match(output,/Checked [0-9]{2} [A-Z][a-z]{2} [0-9]{4} [0-9]{2}:[0-9]{2} UTC/);
       assert.match(output,/expire after 90 days/);
       assert.match(output,/Bulletin Watch is independent of USCIS/);
       assert.doesNotMatch(output,/USCIS has not yet confirmed|you are eligible/i);
@@ -77,5 +78,31 @@ test('pending wording requires an explicit month and verified later choices prod
     assert.doesNotMatch(output,/confirmed unverified|Your category cutoff:/);
     assert.match(output,/Dates for Filing/);
     assert.match(output,/Final Action Dates/);
+  }
+});
+
+test('responsive alerts remain self-contained and escape source text in the HTML', () => {
+  const note = 'Example <strong>notice</strong> & exception';
+  const message = renderAlert({...sample, edition:{...edition,notes:[{category:'EB-2',text:note}]}})!;
+  assert.match(message.html, /@media only screen and \(max-width:600px\)/);
+  assert.match(message.html, /prefers-color-scheme:dark/);
+  assert.match(message.html, /&lt;strong&gt;notice&lt;\/strong&gt; &amp; exception/);
+  assert(message.body.includes(note));
+  assert.doesNotMatch(message.html, /<img|<script|<iframe|@import|url\(|EXAMPLE DATA/i);
+  for (const version of [message.html, message.body]) {
+    assert(version.includes('November 2026'));
+    assert(version.includes('December 2026'));
+    assert(version.includes('https://example.invalid/manage/#unsubscribe/sample'));
+    assert(version.includes('https://example.invalid/manage/#preferences/sample'));
+  }
+});
+
+test('when an earlier bulletin is missing, show only the verified month and its entries', () => {
+  const message = renderAlert({...sample,prior:undefined})!;
+  for (const version of [message.body, message.html]) {
+    assert.match(version,/could not verify the previous month/);
+    assert.match(version,/15 March 2026/);
+    assert.match(version,/1 April 2025/);
+    assert.doesNotMatch(version,/No change|November 2026/);
   }
 });
