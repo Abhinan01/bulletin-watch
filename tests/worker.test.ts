@@ -438,3 +438,37 @@ test('browser backs off on rate limits and stops at its daily cap until the next
   assert.equal(db.prepare('SELECT used_ms FROM state_browser').get()?.used_ms,426);
   db.close();
 });
+
+test('scheduled checks skip weekends while still delivering confirmations, then resume on Monday',async t=>{
+  const sunday=Date.parse('2026-12-13T23:00:00Z');
+  t.mock.timers.enable({apis:['Date'],now:sunday});
+  const {db,env}=database();
+  const current=seed.editions[1];
+  const {browser,calls}=browserFixture(url=>url===indexUrl ?
+    {status:200,html:'Upcoming Visa Bulletin <a href="'+current.source+'">December</a>'} :
+    {status:200,html:fixture(current)});
+  Object.assign(env,{BROWSER:browser,PUBLIC_ENABLED:'true',CHECK_STATE:'true',CHECK_USCIS:'true'});
+  const requests:string[]=[];
+  t.mock.method(globalThis,'fetch',async (url:string)=>{
+    requests.push(url);
+    if(url===env.MAILAPP_URL) return Response.json({status:'sent'});
+    if(url==='https://www.uscis.gov/robots.txt') return new Response('User-agent: *\nDisallow:');
+    return new Response('<p>For all employment-based cases you must use the Dates for Filing chart in December 2026.</p>',{headers:{'Content-Type':'text/html'}});
+  });
+  await publish(env.DB,seed);
+  assert.equal(await subscribe({...acceptedSelection,month:current.month,email:'reader@fixture.invalid'},env),202);
+  const trigger=()=>worker.scheduled({scheduledTime:Date.now()} as ScheduledController,env);
+  await trigger();
+  assert.equal(db.prepare('SELECT count(*) AS n FROM source_check').get()?.n,0);
+  assert.deepEqual(calls,[]);
+  assert.deepEqual(requests,[env.MAILAPP_URL]);
+  assert.equal(db.prepare('SELECT sent_at FROM mail').get()?.sent_at,sunday);
+  t.mock.timers.tick(6*3600000);
+  db.prepare("INSERT INTO state_browser VALUES (1,'2026-12-14',0,0,'',?)").run(Date.now()+3600000);
+  t.mock.method(globalThis,'setTimeout',(fn:()=>void,ms:number)=>{t.mock.timers.tick(ms);fn();});
+  await trigger();
+  assert.equal(db.prepare('SELECT outcome FROM source_check').get()?.outcome,'verified');
+  assert.deepEqual(calls,[indexUrl,current.source]);
+  assert.equal(requests.at(-1),uscisUrl);
+  db.close();
+});

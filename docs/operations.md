@@ -46,7 +46,7 @@ Deployment validates the public flags and operator details, builds Astro, applie
 
 ## Operate the pilot
 
-**Verify the 10-minute schedule.** In Cloudflare, open **Workers & Pages → bulletin-watch → Settings → Triggers** and check for `*/10 * * * *`. Deployment output also prints the schedule. The trigger uses UTC. After the next scheduled check, inspect these records. [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+**Verify the schedule.** In Cloudflare, open **Workers & Pages → bulletin-watch → Settings → Triggers** and check for `*/10 * * * *`. The UTC trigger runs all week to process queued mail. The Worker uses New York time to decide when to check both agencies. On weekdays it checks on the hour and half hour on days 1–10 and the last five calendar days, and every 10 minutes in between. From Saturday midnight to Monday midnight Eastern, the source timestamp stays unchanged. After the next weekday check, inspect these records. [Cron Triggers](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
 
 ```sh
 npx wrangler d1 execute DB --config .pilot.wrangler.jsonc --remote \

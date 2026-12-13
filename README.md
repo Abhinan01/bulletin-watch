@@ -27,7 +27,9 @@ flowchart LR
     Mail --> Reader
 ```
 
-The Worker checks both agencies every 10 minutes. Cloudflare Browser Run reads the [State Department index](https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html) and its linked editions directly. The Worker checks the [USCIS announcement](https://www.uscis.gov/visabulletininfo) separately. It compares chart facts, ignoring unrelated page edits. A failed check keeps the last verified entries and their original verification time. No always-on computer, third-party bulletin feed or AI service is required.
+The Worker checks both agencies on weekdays in Eastern time. It checks every 30 minutes during the first 10 and last 5 calendar days of the month and every 10 minutes in between. Mail processing runs all week.
+
+Cloudflare Browser Run reads the [State Department index](https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html) and its linked editions directly. The Worker checks the [USCIS announcement](https://www.uscis.gov/visabulletininfo) separately. It compares chart facts, ignoring unrelated page edits. A failed check keeps the last verified entries and their original verification time. No always-on computer, third-party bulletin feed or AI service is required.
 
 ## Quick start
 

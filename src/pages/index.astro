@@ -41,7 +41,7 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
 <p class="help" id="official-column"></p><p id="path-note"></p><div class="sources"><a id="row-source" href={e.source} target="_blank" rel="noopener">Official bulletin ↗</a><a id="path-source" href="/guide/">Reading guide</a></div>
 </section>
 <section class="subscribe"><h2>Follow this row</h2><p>Get each new monthly bulletin, even when your row stays the same. We’ll also email you when its cutoffs change. Confirm by email before alerts start. You can unsubscribe from any alert. <a href="/sources/#privacy">Read the privacy notice</a>.</p>
-<p class="help">We check the official sources every 10 minutes. Alerts can take longer if an agency is slow to publish, a check fails, or we reach a daily limit.</p>
+<p class="help">We check every 10 minutes midmonth and every 30 minutes during the first 10 and last 5 days of the month. Checks pause on weekends (Eastern time). Weekend updates wait until Monday. Verification and email limits can delay alerts.</p>
 <p class="help" id="email-availability" role="status"></p><form id="signup" method="post" action="/api/subscribe" novalidate><label for="email">Email address</label><div class="email-line"><input id="email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="254" /><button id="signup-button" type="submit" disabled>Email me when this changes</button></div></form><p id="signup-status" role="status"></p></section>
 </div><GuideNote /></div>
 <script>import '../lib/lookup';</script>

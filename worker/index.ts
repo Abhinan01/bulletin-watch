@@ -1,5 +1,6 @@
 import { sourceReader } from './http.ts';
 import { stateBrowserReader } from './state-browser.ts';
+import { sourceDue } from './schedule.ts';
 import { fetchPublication } from './source.ts';
 import { expandRevision, latest, publish } from './store.ts';
 import type { Env } from './store.ts';
@@ -86,7 +87,9 @@ export default {
   },
   async scheduled(event: ScheduledController, env: Env) {
     if(env.PUBLIC_ENABLED!=='true' || !operatorDetails(env)) return;
-    try { if(env.CHECK_STATE==='true' || env.CHECK_USCIS==='true') await refresh(env); }
+    try {
+      if((env.CHECK_STATE==='true' || env.CHECK_USCIS==='true') && sourceDue(event.scheduledTime)) await refresh(env);
+    }
     finally {
       if (new Date(event.scheduledTime).getUTCMinutes()===0) {
         const now=Date.now(), receiptCutoff=now-30*24*hour;
