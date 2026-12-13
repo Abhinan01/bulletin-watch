@@ -3,10 +3,11 @@ import test from 'node:test';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import seed from '../src/data/verified.json' with { type:'json' };
-import { monthName } from '../src/lib/bulletin.ts';
+import { monthName, indexUrl, uscisUrl } from '../src/lib/bulletin.ts';
 import { TERMS_VERSION } from '../src/lib/terms.ts';
 import type { Edition } from '../src/lib/bulletin.ts';
-import { discover, parseEdition } from '../worker/source.ts';
+import { discover, parseEdition, fetchPublication } from '../worker/source.ts';
+import { stateBrowserReader } from '../worker/state-browser.ts';
 import { expandRevision, publish } from '../worker/store.ts';
 import type { Env } from '../worker/store.ts';
 import type { Outgoing } from '../worker/relay.ts';
@@ -339,5 +340,101 @@ test('private-link migration keeps legacy confirmed subscriptions and queued rev
   assert.equal(db.prepare('PRAGMA foreign_key_check').all().length,0);
   db.prepare('DELETE FROM subscriptions WHERE id=7').run();
   assert.equal(db.prepare('SELECT count(*) n FROM mail').get()?.n,0);
+  db.close();
+});
+
+function browserFixture(handle:(url:string)=>{status:number;html?:string;finalUrl?:string;retry?:string}) {
+  const calls:string[]=[];
+  const browser={quickAction:async (action:string,options:BrowserRunContentOptions)=>{
+    assert.equal(action,'content');assert.equal(options.cacheTTL,0);
+    assert.deepEqual(options.allowResourceTypes,['document']);
+    assert.equal(options.setJavaScriptEnabled,false);
+    const url=options.url!;
+    calls.push(url);
+    const page=handle(url);
+    return Response.json({success:true,result:page.html??'',meta:{status:page.status,finalUrl:page.finalUrl??url,
+      title:'',headers:{'retry-after':page.retry}}},{headers:{'X-Browser-Ms-Used':'425.5'}});
+  }} as unknown as BrowserRun;
+  return {calls,browser};
+}
+const browserRules='https://travel.state.gov/robots.txt';
+test('identified browser reads official monthly pages, enforces spacing, caches policy and detects corrections',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-11-28T12:00:00Z')});
+  const {db,env}=database();
+  const pages=structuredClone(seed.editions);
+  const index='<h2>Upcoming Visa Bulletin</h2>'+pages.map(e=>'<a href="'+e.source+'">month</a>').join('');
+  const {calls,browser}=browserFixture(url=>{
+    if(url===browserRules) return {status:404};
+    if(url===indexUrl) return {status:200,html:index};
+    return {status:200,html:fixture(pages.find(e=>e.source===url)!)};
+  });
+  const waits:number[]=[];
+  async function check() {
+    const read=await stateBrowserReader(env.DB,browser,async ms=>{waits.push(ms); t.mock.timers.tick(ms);});
+    return fetchPublication(undefined,async url=>{
+      if(url===uscisUrl) throw Error('No USCIS decision');
+      return read(url);
+    });
+  }
+  const first=await check();
+  assert.deepEqual(calls,[browserRules,indexUrl,...pages.map(e=>e.source)]);
+  assert.deepEqual(waits,[11000,11000,11000]);
+  assert.equal(db.prepare('SELECT used_ms FROM state_browser').get()?.used_ms,4*426);
+  assert.equal(first.editions.length,2);
+  await publish(env.DB,first);
+  t.mock.timers.tick(600000);
+  await publish(env.DB,await check());
+  assert.equal(db.prepare('SELECT count(*) AS n FROM revisions').get()?.n,0);
+  pages[1].employment.final.rows['2nd'][2]='20JAN14';
+  t.mock.timers.tick(600000);
+  await publish(env.DB,await check());
+  assert.equal(db.prepare('SELECT count(*) AS n FROM revisions').get()?.n,1);
+  assert.equal(calls.filter(url=>url===browserRules).length,1);
+  db.close();
+});
+
+test('browser rejects non-government destinations, policies, challenges, unexpected redirects and incomplete editions',async()=>{
+  for(const issue of ['disallow','blocked','challenge','redirect','badpolicy','partial','unknown-section']) {
+    const {db,env}=database();
+    const {calls,browser}=browserFixture(url=>{
+      if(url===browserRules) {
+        if(issue==='disallow') return {status:200,html:'<pre>User-agent: *\nDisallow: /content/</pre>'};
+        if(issue==='blocked') return {status:403};
+        if(issue==='badpolicy') return {status:200,html:'<h1>Unavailable</h1>'};
+        return {status:404};
+      }
+      if(issue==='challenge') return {status:200,html:'<title>Attention Required! | Cloudflare</title>'};
+      if(issue==='redirect') return {status:200,finalUrl:'https://example.invalid/'};
+      if(url===indexUrl) return {status:200,html:'Upcoming Visa Bulletin <a href="'+seed.editions[1].source+'">December</a>'};
+      return {status:200,html:issue==='partial'?'<h1>Visa Bulletin for December 2026</h1>':fixture(seed.editions[1])+'<p>* Unrecognized policy change</p>'};
+    });
+    const read=await stateBrowserReader(env.DB,browser,async()=>{});
+    await assert.rejects(read('https://example.invalid/'),/Unsupported/);
+    assert.deepEqual(calls,[]);
+    const result=await fetchPublication(seed,async url=>url===uscisUrl ?
+      {url,html:'<p>For all employment-based cases you must use the Dates for Filing chart in December 2026.</p>'}:read(url),new Date('2026-12-10T12:00:00Z'));
+    assert.equal(result.editions[1].verifiedAt,seed.checkedAt);
+    assert.equal(result.editions[1].uscis?.employment?.verifiedAt,result.checkedAt);
+    assert.equal(calls.length,['blocked','badpolicy','disallow'].includes(issue)?1:['partial','unknown-section'].includes(issue)?3:2);
+    db.close();
+  }
+});
+
+test('browser backs off on rate limits and stops at its daily cap until the next UTC day',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-13T12:00:00Z')});
+  const {db,env}=database();
+  const {browser,calls}=browserFixture(()=>({status:429,retry:'3600'}));
+  const read=async()=> (await stateBrowserReader(env.DB,browser))(indexUrl);
+  await assert.rejects(read(),/429/);
+  t.mock.timers.tick(600000);
+  await assert.rejects(read(),/retry/);
+  t.mock.timers.tick(3600000);
+  db.exec('UPDATE state_browser SET used_ms=540000');
+  await assert.rejects(read(),/daily limit/);
+  assert.equal(calls.length,1);
+  t.mock.timers.tick(86400000);
+  await assert.rejects(read(),/429/);
+  assert.equal(calls.length,2);
+  assert.equal(db.prepare('SELECT used_ms FROM state_browser').get()?.used_ms,426);
   db.close();
 });

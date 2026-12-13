@@ -20,13 +20,14 @@ A free, independent U.S. Visa Bulletin tracker. Look up Dates for Filing and Fin
 flowchart LR
     Reader --> Web["Astro lookup and signup"]
     Web --> Worker["Cloudflare Worker"]
-    Sources["State Department and USCIS"] --> Worker
+    State["State Department"] --> Browser["Cloudflare Browser Run"] --> Worker
+    USCIS --> Worker
     Worker --> D1["D1 snapshots and email queue"]
     Worker --> Mail["Google Apps Script MailApp"]
     Mail --> Reader
 ```
 
-The Worker serves the site and checks enabled sources every 10 minutes. It compares chart facts, ignoring unrelated page edits. When a source is unavailable, the last verified entries keep their original verification date. The pilot uses verified manual imports for State Department updates while automated access is unavailable.
+The Worker checks both agencies every 10 minutes. Cloudflare Browser Run reads the [State Department index](https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html) and its linked editions directly. The Worker checks the [USCIS announcement](https://www.uscis.gov/visabulletininfo) separately. It compares chart facts, ignoring unrelated page edits. A failed check keeps the last verified entries and their original verification time. No always-on computer, third-party bulletin feed or AI service is required.
 
 ## Quick start
 

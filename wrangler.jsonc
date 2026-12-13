@@ -4,6 +4,7 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "workers_dev": false,
+  "browser": { "binding": "BROWSER" },
   "vars": {
     "PUBLIC_ENABLED": "false",
     "MAIL_ENABLED": "false",

@@ -5,7 +5,7 @@ Run these commands from the project root. For a local preview, follow the [quick
 ## Before opening the public pilot
 
 - [ ] Enter your real operator name and a monitored contact address. Decide who handles privacy requests and deletion while the site is paused. Verify the published notice. Determine whether the intended audience or message classification requires a postal address or other disclosures. [Launch policy review](../LAUNCH.md)
-- [ ] Confirm access to both official sources from the deployment environment and verify the current edition. Keep automated access off for blocked or unresolved sources. The manual import workflow below is available. [Launch policy review](../LAUNCH.md#agency-data-and-access)
+- [ ] Confirm access to both official sources from the deployment environment and verify the current edition. Keep the `BROWSER` binding from the template. Browser Run uses the Workers Free allowance, without an API key. [Launch policy review](../LAUNCH.md#agency-data-and-access)
 - [ ] Confirm Workers and D1 are on **Free**, and use the existing dedicated Gmail account with Apps Script MailApp. Confirm that the account permits this use, check its quota and choose a small initial audience. Google currently lists 100 recipients per day for consumer accounts and per-use limits can be lower. [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) · [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) · [MailApp quotas](https://developers.google.com/apps-script/guides/services/quotas)
 - [ ] Decide how to assist existing subscribers. The migration keeps confirmed preferences, removes legacy raw tokens, and invalidates old links. A confirmed subscriber can request a fresh link at **Manage email alerts**. Recovery opens one active selection and offers deletion of all subscriptions for the verified address.
 
@@ -53,7 +53,13 @@ npx wrangler d1 execute DB --config .pilot.wrangler.jsonc --remote \
   --command "SELECT datetime(attempted_at / 1000, 'unixepoch') AS attempted_utc, outcome FROM source_check"
 npx wrangler d1 execute DB --config .pilot.wrangler.jsonc --remote \
   --command "SELECT origin, datetime(until_ms / 1000, 'unixepoch') AS retry_utc FROM host_backoff"
+npx wrangler d1 execute DB --config .pilot.wrangler.jsonc --remote \
+  --command "SELECT day, used_ms, datetime(retry_at / 1000, 'unixepoch') AS retry_utc FROM state_browser"
 ```
+
+**Read the results.** A successful run shows `verified`. A partial check names the source that failed. A stale `checking` value warrants a look at Workers → Metrics for CPU errors. Check the public [bulletin response](https://bulletin-watch.bulletin-watch.workers.dev/api/bulletins) for each edition’s `verifiedAt` and the separate USCIS timestamps. A new overall timestamp alone does not prove both sources succeeded.
+
+**Stay on Free.** The browser only requests public State documents. It spaces calls at least 11 seconds apart and stops starting new requests at 540,000 measured browser milliseconds per UTC day. The [account allowance](https://developers.cloudflare.com/browser-run/limits/) is 600,000 ms shared with other uses. Access denials, quota limits and unrecognized tables preserve the last complete bulletin. The next scheduled check retries when allowed. USCIS and queued email can continue independently. To pause State checks alone, set `CHECK_STATE` to `"false"` in the private config and redeploy.
 
 **Inspect failed checks.** Compare the attempted timestamp above with the last verified time on the site. Check the host backoff before retrying. An unavailable source preserves its last verified facts. If permitted, save the official index and linked bulletin HTML in a browser and import the pages using the actual check time, including its time zone. Omit the upcoming file when the official index lists none. The USCIS file is optional. The command defaults to local D1. For a separately approved production import, add `--remote --config .pilot.wrangler.jsonc` after confirming the target binding. [State Department index](https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html) · [USCIS chart choices](https://www.uscis.gov/visabulletininfo)
 

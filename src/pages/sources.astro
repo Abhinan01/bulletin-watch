@@ -8,6 +8,7 @@ import { indexUrl, uscisUrl } from '../lib/bulletin';
   <h1>Sources &amp; privacy</h1>
   <p>Bulletin Watch is an independent pilot. It is operated separately from USCIS and the U.S. Department of State. Check the agencies for official information.</p>
   <p><a href={indexUrl} target="_blank" rel="noopener">State Department Visa Bulletin ↗</a> · <a href={uscisUrl} target="_blank" rel="noopener">USCIS filing charts ↗</a></p>
+  <p>Every 10 minutes, we check the State Department’s index and linked monthly bulletins for new editions and corrections. We check USCIS separately for the filing chart it selects for each preference group. If we can’t verify a change, the previous figures keep their original check time.</p>
 
   <h2 id="privacy">What we collect</h2>
   <p>The lookup runs in your browser. Checking the terms box for a lookup creates no subscription or consent record on our server.</p>
@@ -15,7 +16,7 @@ import { indexUrl, uscisUrl } from '../lib/bulletin';
   <p>Your priority date stays in page memory until you reload. A manual light or dark preference is saved on this device. We use no marketing emails, tracking pixels, ads, or third-party analytics.</p>
 
   <h2>Who processes it</h2>
-  <p>Cloudflare serves the site and processes web requests, which ordinarily include network information such as IP addresses. Cloudflare D1 stores the subscription, link hashes, and delivery records. Bulletin Watch does not store visitor IP addresses in its database. Google Apps Script MailApp receives the recipient address, message, and random delivery ID to send email. The operator’s contact email provider receives messages you choose to send there.</p>
+  <p>Cloudflare serves the site and processes web requests, which ordinarily include network information such as IP addresses. Cloudflare D1 stores the subscription, link hashes, and delivery records. Bulletin Watch does not store visitor IP addresses in its database. Cloudflare Browser Run reads the public State Department pages. Those checks include no visitor or subscriber details. Google Apps Script MailApp receives the recipient address, message, and random delivery ID to send email. The operator’s contact email provider receives messages you choose to send there.</p>
 
   <h2>How long we keep it</h2>
   <p>Confirmation links expire after 48 hours and work once. Management links expire after 90 days. While the cleanup schedule is running, the next hourly cleanup removes expired links and pending signups. The signup cooldown lasts one hour, and its keyed digest is removed on the next hourly cleanup.</p>

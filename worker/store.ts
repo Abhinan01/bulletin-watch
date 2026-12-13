@@ -4,9 +4,8 @@ import { archiveQuery, publicationWrites } from '../src/lib/publication-update.t
 import seed from '../src/data/verified.json' with { type: 'json' };
 import { paths } from '../src/lib/bulletin.ts';
 import { mergeUscisGuidance } from './guidance.ts';
-import type { OperatorConfig } from './operator.ts';
 import type { Edition, Group, Publication } from '../src/lib/bulletin.ts';
-export interface Env extends OperatorConfig { DB: D1Database; ASSETS: Fetcher; MAILAPP_SECRET?: string; MAILAPP_URL?: string; MAIL_ENABLED?:string; PUBLIC_ORIGIN?: string; PUBLIC_ENABLED?:string; CHECK_STATE?:string; CHECK_USCIS?:string }
+export interface Env extends Cloudflare.Env { MAILAPP_SECRET?: string; MAILAPP_URL?: string }
 export interface Subscriber {
   id: number; email: string; pref_group: Group; category: string; area: string;
   manual: number; path: keyof typeof paths; confirmed_at: number | null; requested_at: number;

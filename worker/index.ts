@@ -1,4 +1,5 @@
 import { sourceReader } from './http.ts';
+import { stateBrowserReader } from './state-browser.ts';
 import { fetchPublication } from './source.ts';
 import { expandRevision, latest, publish } from './store.ts';
 import type { Env } from './store.ts';
@@ -27,18 +28,27 @@ async function refresh(env: Env) {
   const lease = await env.DB.prepare(`INSERT INTO source_check VALUES(1,?,'checking') ON CONFLICT(id) DO UPDATE
     SET attempted_at=excluded.attempted_at,outcome='checking' WHERE source_check.attempted_at<? AND (source_check.outcome!='checking' OR source_check.attempted_at<?)`).bind(now,now-55000,now-180000).run();
   if (!lease.meta.changes) return;
+  const issues:string[]=[];
+  const report=(source:string,issue:string)=>issues.push(source+' '+issue.slice(0,70));
   try {
     const observed=await latest(env.DB);
     const read=await sourceReader(env.DB);
-    const publication=await fetchPublication(observed,url=>{
-      const agency=new URL(url).hostname==='www.uscis.gov'?'CHECK_USCIS':'CHECK_STATE';
-      if(env[agency]!=='true') throw Error('Automated checks disabled for this source');
-      return read(url);
-    });
+    let state:Awaited<ReturnType<typeof stateBrowserReader>>|undefined;
+    const publication=await fetchPublication(observed,async url=>{
+      if(new URL(url).hostname==='www.uscis.gov') {
+        if(env.CHECK_USCIS!=='true') throw Error('disabled');
+        return read(url);
+      }
+      if(env.CHECK_STATE!=='true') throw Error('disabled');
+      if(!env.BROWSER) throw Error('missing browser binding');
+      state??=await stateBrowserReader(env.DB,env.BROWSER);
+      return state(url);
+    },new Date(now),report);
     await publish(env.DB,publication,observed);
-    await env.DB.prepare("UPDATE source_check SET outcome='verified' WHERE attempted_at=?").bind(now).run();
+    const outcome=issues.length?'Partial check. '+issues.join(' / '):'verified';
+    await env.DB.prepare("UPDATE source_check SET outcome=? WHERE attempted_at=?").bind(outcome,now).run();
   } catch (error) {
-    const reason = error instanceof Error ? error.message.slice(0,120) : 'Source check failed';
+    const reason = issues.length===2 ? issues.join(' / ') : error instanceof Error ? error.message.slice(0,120) : 'Source check failed';
     await env.DB.prepare('UPDATE source_check SET outcome=? WHERE attempted_at=?').bind(reason,now).run();
   }
 }
