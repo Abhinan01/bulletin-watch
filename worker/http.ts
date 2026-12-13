@@ -24,6 +24,7 @@ async function limitedText(response:Response) {
 export async function sourceReader(db:D1Database) {
   const started=Date.now();
   const allowedAfter=new Map<string,number>();
+  const lastRequest=new Map<string,number>();
   const backoff=new Map((await db.prepare('SELECT * FROM host_backoff').all<{origin:string;until_ms:number}>()).results.map(r=>[r.origin,r.until_ms]));
   const memo=new Map<string,{html:string;url:string}>();
   async function readUrl(url:string,redirects=0,robots=new URL(url).pathname==='/robots.txt'):Promise<{html:string;url:string}> {
@@ -42,39 +43,49 @@ export async function sourceReader(db:D1Database) {
       backoff.set(origin,until);
       await db.prepare('INSERT INTO host_backoff VALUES(?,?) ON CONFLICT(origin) DO UPDATE SET until_ms=max(until_ms,excluded.until_ms)').bind(origin,until).run();
     }
+    // Include the USCIS policy lookup and its redirect in request spacing.
+    // The policy's own delay can increase the minimum once it is known.
+    let delay=origin==='https://www.uscis.gov'?10:0;
     if(!robots) {
       const rulesUrl=origin+'/robots.txt';
       const rules=robotsParser(rulesUrl,(await readUrl(rulesUrl)).html);
       if(rules.isAllowed(url,agent)===false) throw Error('Source access disallowed');
-      const delay=rules.getCrawlDelay(agent);
-      if(delay && delay>0) {
-        const until=Date.now()+delay*1000;
-        allowedAfter.set(origin,until);
-        await defer(until);
-      }
+      delay=Math.max(delay,rules.getCrawlDelay(agent)??0);
+    }
+    const prior=lastRequest.get(origin);
+    if(prior!==undefined && delay>0) {
+      const earliest=prior+delay*1000;
+      if(earliest-started>90000) throw Error('Source waiting for retry');
+      if(earliest>Date.now()) await new Promise(resolve=>setTimeout(resolve,earliest-Date.now()));
+    }
+    if(!robots && delay>0) {
+      const until=Date.now()+delay*1000;
+      allowedAfter.set(origin,until);
+      await defer(until);
     }
     const headers=new Headers({'User-Agent':'BulletinWatch/1.0 (+https://bulletin-watch.bulletin-watch.workers.dev/sources/)','Accept':robots?'text/plain':'text/html'});
     if(old?.etag) headers.set('If-None-Match',old.etag);
     if(old?.modified) headers.set('If-Modified-Since',old.modified);
+    lastRequest.set(origin,Date.now());
     const response=await fetch(url,{headers,redirect:'manual',signal:AbortSignal.timeout(8000)});
     if([301,302,303,307,308].includes(response.status)) {
       const location=response.headers.get('Location');
       if(!location) throw Error('Incomplete official redirect');
       const target=new URL(location,url);
-      if(robots && target.origin!==origin) throw Error('Robots policy redirected outside its official host');
+      if(target.origin!==origin) throw Error('Redirect outside official host');
       const doc=await readUrl(target.href,redirects+1,robots);
       memo.set(url,doc);
       return doc;
     }
     const absent=robots && [404,410].includes(response.status);
     if(response.status!==304 && !response.ok && !absent) {
-      await defer(retryTime(response.headers.get('Retry-After'),now,response.status===403?21600000:60000));
+      await defer(retryTime(response.headers.get('Retry-After'),Date.now(),response.status===403?21600000:60000));
       throw Error('Official source HTTP '+response.status);
     }
     if(response.status===304 && !old) throw Error('No validated response for 304');
     if(response.ok && !robots && !response.headers.get('Content-Type')?.includes('text/html')) throw Error('Unexpected official document type');
     const html=response.status===304 ? old!.body : absent ? '' : await limitedText(response);
-    if(!robots && /<title[^>]*>\s*(?:access denied|just a moment|request rejected)/i.test(html)) throw Error('Official source unavailable');
+    if(/<title[^>]*>\s*(?:attention required|access denied|just a moment|request rejected)/i.test(html)) throw Error('Official source unavailable');
     const etag=response.headers.get('ETag') ?? (response.status===304?old?.etag:null) ?? null;
     const modified=response.headers.get('Last-Modified') ?? (response.status===304?old?.modified:null) ?? null;
     if(robots || html!==old?.body || etag!==old?.etag || modified!==old?.modified) {

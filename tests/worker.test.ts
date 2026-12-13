@@ -472,3 +472,23 @@ test('scheduled checks skip weekends while still delivering confirmations, then 
   assert.equal(requests.at(-1),uscisUrl);
   db.close();
 });
+
+test('USCIS policy and chart redirects have a separate request gap and honor longer published delays',async t=>{
+  const {sourceReader}=await import('../worker/http.ts');
+  const {db,env}=database();
+  const start=Date.parse('2026-12-14T12:00:00Z');
+  t.mock.timers.enable({apis:['Date'],now:start});
+  t.mock.method(globalThis,'setTimeout',(fn:()=>void,ms:number)=>{t.mock.timers.tick(ms);fn();});
+  const times:number[]=[];
+  t.mock.method(globalThis,'fetch',async(url:string)=>{
+    times.push((Date.now()-start)/1000);
+    if(url==='https://www.uscis.gov/robots.txt') return new Response(null,{status:302,headers:{Location:'/sites/default/files/robots.txt'}});
+    if(url.endsWith('/robots.txt')) return new Response('User-agent: *\nCrawl-delay: 15\n');
+    if(url===uscisUrl) return new Response(null,{status:301,headers:{Location:'/filing-charts'}});
+    return new Response('Slow down',{status:429,headers:{'Retry-After':'900'}});
+  });
+  await assert.rejects((await sourceReader(env.DB))(uscisUrl),/429/);
+  assert.deepEqual(times,[0,10,25,40]);
+  assert.equal(db.prepare('SELECT until_ms FROM host_backoff').get()?.until_ms,Date.now()+900000);
+  db.close();
+});
