@@ -51,8 +51,8 @@
   align-items: center;
 }
 .prose #recover:not([hidden]) + #prefs { margin-top: 0; border-top: 0 }
-.prose #prefs button { grid-column: 2; justify-self: start }
-.prose #prefs button[type="button"] {
+.prose #prefs > button { grid-column: 2; justify-self: start }
+.prose #prefs > button[type="button"] {
   color: var(--accent);
   text-decoration: underline;
   text-underline-offset: .2em;
@@ -65,7 +65,7 @@
 @media (max-width: 40rem) {
   .prose #recover .email-line, .prose #prefs { grid-template-columns: minmax(0, 1fr) }
   .prose #prefs { gap: .4rem }
-  .prose #prefs select { margin-bottom: .65rem }
-  .prose #prefs button { grid-column: 1; min-height: 44px }
+  .prose #prefs .picker { margin-bottom: .65rem }
+  .prose #prefs > button { grid-column: 1; min-height: 44px }
   .prose .action { width: 100%; white-space: normal }
 }

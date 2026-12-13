@@ -1,0 +1,55 @@
+.priority-control { position: relative; font-variant-numeric: tabular-nums }
+#priority { padding-right: 47px }
+#priority-trigger {
+  position: absolute; inset: 1px 1px 1px auto; width: 43px;
+  display: grid; place-items: center; color: var(--dim);
+}
+#priority-trigger:hover, #priority-trigger[aria-expanded=true] { color: var(--accent) }
+.priority-control:has(#priority-trigger[aria-expanded=true]) #priority {
+  border-color: var(--focus);
+  outline: 1px solid var(--focus);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--focus) 14%, transparent);
+}
+#priority-calendar {
+  position: absolute; z-index: 7; top: calc(100% + 3px); left: 0;
+  width: min(100%, 390px); padding: 4px 10px;
+  max-height: calc(100dvh - 82px); overflow-y: auto; overscroll-behavior: contain;
+  background: var(--field); border: 1px solid var(--edge); color: var(--text);
+  border-radius: var(--round); scrollbar-color: var(--edge) var(--field);
+}
+#priority-calendar.above { top: auto; bottom: calc(100% + 3px) }
+.calendar-nav, .calendar-actions { display: flex; align-items: center; gap: 2px }
+#priority-calendar button {
+  min-height: 40px; display: flex; align-items: center; justify-content: center;
+  padding: 0 4px; border-radius: var(--round);
+}
+#priority-calendar button:not(:disabled):hover { color: var(--accent); background: var(--wash) }
+#priority-calendar button:disabled { opacity: .4; cursor: default }
+.priority-control button:focus-visible { outline: 2px solid var(--focus); outline-offset: -3px }
+#priority-period { margin-right: auto; gap: 6px; font-weight: 600; font-size: 16px }
+#priority-period[aria-expanded=true] .icon { transform: rotate(180deg) }
+#priority-back, #priority-forward { width: 40px }
+#priority-back .icon { transform: rotate(90deg) }
+#priority-forward .icon { transform: rotate(-90deg) }
+#priority-calendar table { table-layout: fixed; width: 100%; border-spacing: 0 }
+#priority-calendar th { color: var(--dim); padding: 4px 0; font-size: 13px; font-weight: 500 }
+#priority-calendar td { padding: 0; text-align: center }
+#priority-calendar td button { width: 100%; font-size: 15px }
+#priority-calendar .adjacent { color: var(--dim); font-weight: 400 }
+#priority-calendar [aria-current=date] { color: var(--accent); font-weight: 650; text-decoration: underline; text-underline-offset: 4px }
+#priority-calendar td[aria-selected=true] button {
+  color: var(--accent); background: var(--wash); font-weight: 650; text-decoration: none;
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+#priority-months, .calendar-actions { border-top: 1px solid var(--rule); margin-top: 5px; padding-top: 4px }
+.calendar-actions { justify-content: space-between; color: var(--accent); font-weight: 550 }
+#priority-calendar .calendar-actions button { padding-inline: 10px }
+@media (max-height: 510px) {
+  #priority-calendar button { min-height: 33px }
+}
+@media (forced-colors: active) {
+  #priority-calendar td[aria-selected=true] button { border: 2px solid Highlight }
+}
+@media print {
+  #priority-calendar, #priority-trigger { display: none }
+}

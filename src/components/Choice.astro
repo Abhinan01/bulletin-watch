@@ -1,0 +1,17 @@
+---
+import Icon from './Icon.astro';
+
+interface Props {
+  id: string;
+  describedBy?: string;
+}
+const { id, describedBy } = Astro.props;
+---
+<div class="picker">
+  <select id={id} aria-describedby={describedBy}><slot /></select>
+  <button type="button" id={id + '-trigger'} hidden role="combobox"
+    aria-controls={id + '-list'} aria-expanded="false" aria-haspopup="listbox" aria-describedby={describedBy}>
+    <span class="chosen"></span><Icon name="down"/>
+  </button>
+  <ul hidden id={id + '-list'} class="choice-list" role="listbox"></ul>
+</div>

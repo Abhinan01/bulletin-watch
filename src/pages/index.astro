@@ -2,6 +2,8 @@
 import Publication from '../layouts/Publication.astro';
 import GuideNote from '../components/GuideNote.astro';
 import Icon from '../components/Icon.astro';
+import Choice from '../components/Choice.astro';
+import PriorityDate from '../components/PriorityDate.astro';
 import seed from '../data/verified.json';
 import { categories, chartNames, checkTime, currentMonth, groups, monthName, paths } from '../lib/bulletin';
 const e = seed.editions.find(e => e.month === currentMonth()) ?? seed.editions.at(-1)!;
@@ -38,40 +40,37 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
   </fieldset>
   <div class="field">
     <label for="category">Visa category</label>
-    <div class="picker">
-      <select id="category" aria-describedby="category-help">{categories(e,'family').map(c => <option value={c.id}>{c.id} — {c.name}</option>)}</select>
-      <span class="chosen" aria-hidden="true"></span><Icon name="down"/>
-    </div>
-    <p class="help" id="category-help">Family F1 is a green card category. F-1 is a student status.</p>
+    <Choice id="category" describedBy="category-help">
+      {categories(e,'family').map(c => <option value={c.id}>{c.id} — {c.name}</option>)}
+    </Choice>
+    <p class="help" id="category-help">F1 is a family preference for a green card. F-1 is student status.</p>
   </div>
   <div class="field">
     <div class="field-heading">
-      <label for="country" id="area-label">Country of chargeability</label>
+      <label for="country" id="area-label" data-labels="column">Country of chargeability</label>
       <button id="area-mode" class="text-button" type="button">Choose chart column</button>
     </div>
     <div id="country-box">
       <Icon name="search"/>
       <input id="country" required role="combobox" aria-autocomplete="list" aria-controls="country-list" aria-expanded="false" aria-describedby="country-help mapping" autocomplete="off" spellcheck="false" value="Nepal"/>
-      <ul hidden id="country-list" role="listbox" aria-label="Countries and areas"></ul>
+      <ul hidden class="choice-list" id="country-list" role="listbox" aria-label="Countries and areas"></ul>
     </div>
-    <div class="picker" id="column-box" hidden>
-      <select id="column" aria-describedby="mapping"></select>
-      <span class="chosen" aria-hidden="true"></span><Icon name="down"/>
+    <div id="column-box" hidden>
+      <Choice id="column" describedBy="mapping"/>
     </div>
-    <p class="help" id="country-help">Usually your country of birth. Exceptions apply.</p>
+    <p class="help" id="country-help">Usually your country of birth. <a href="/guide/#chargeability">See exceptions</a></p>
     <p class="mapping" id="mapping"></p>
   </div>
   <div class="field">
     <label for="path">Processing path</label>
-    <div class="picker">
-      <select id="path">{Object.entries(paths).map(([val,label])=><option value={val}>{label}</option>)}</select>
-      <span class="chosen" aria-hidden="true"></span><Icon name="down"/>
-    </div>
+    <Choice id="path">
+      {Object.entries(paths).map(([val,label])=><option value={val}>{label}</option>)}
+    </Choice>
   </div>
   <div class="field">
     <label for="priority">Priority date <span class="optional">Optional</span></label>
-    <input type="date" id="priority" autocomplete="off" aria-describedby="private-help"/>
-    <p class="help" id="private-help"><Icon name="lock"/>Stays in your browser</p>
+    <PriorityDate />
+    <p class="help" id="private-help"><Icon name="lock"/>Your date stays in this browser.</p>
   </div>
   <div class="lookup-actions">
     <div class="terms-line">
@@ -124,7 +123,7 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
 <section class="subscribe" aria-labelledby="alerts-title">
   <div>
     <h2 id="alerts-title">Email alerts</h2>
-    <p>Get each new monthly bulletin, even when your dates stay the same, plus corrections for your row.</p>
+    <p>Get every monthly bulletin, even when your cutoffs stay the same. We’ll also send corrections and USCIS filing chart updates that affect your selection.</p>
   </div>
   <form id="signup" method="post" action="/api/subscribe" novalidate>
     <label class="sr-only" for="email">Email address</label>
@@ -132,13 +131,13 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
       <input id="email" type="email" autocomplete="email" placeholder="Your email address" required maxlength="254" aria-describedby="email-help"/>
       <button class="action" id="signup-button" type="submit" disabled>Email me when this changes</button>
     </div>
-    <p class="help" id="email-help">Alerts include both cutoffs and comparison instructions. Your priority date stays private.</p>
+    <p class="help" id="email-help">Each alert includes both cutoffs and explains how to compare your priority date.</p>
     <p class="help" id="email-availability" role="status"></p>
     <p id="signup-status" role="status"></p>
   </form>
   <div class="delivery-note">
-    <p>Agree to the terms above and confirm by email to start alerts. Check your spam folder if needed. Unsubscribe from any alert. <a href="/sources/#privacy">Privacy notice</a></p>
-    <p>We check every 10 minutes midmonth and every 30 minutes during the first 10 and last 5 days. Weekend updates wait until Monday (Eastern time). Verification and email limits may delay alerts.</p>
+    <p>To start alerts, accept the terms above and confirm your email address. Check your spam folder if the email is missing. You can unsubscribe from any alert. <a href="/sources/#privacy">Privacy notice</a></p>
+    <p>Weekday checks run every 10 minutes midmonth and every 30 minutes during the first 10 and last 5 days of the month. We check weekend updates on Monday (Eastern time). Delivery may take longer. <a href="/sources/">How we check for updates</a></p>
   </div>
 </section>
 </div>

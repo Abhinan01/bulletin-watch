@@ -1,4 +1,5 @@
 ---
+import Choice from '../components/Choice.astro';
 import Publication from '../layouts/Publication.astro';
 ---
 <Publication title="Manage email alerts"><article class="prose"><h1 id="title">Manage your subscription</h1><p id="status" role="status">Open the private link in your Bulletin Watch email to manage your subscription.</p><button hidden class="action" id="action"></button>
@@ -9,17 +10,19 @@ import Publication from '../layouts/Publication.astro';
   <p id="recover-status" role="status"></p>
 </form>
 <form id="prefs" hidden>
-  <label for="pref-group">Preference group</label><select id="pref-group"><option value="family">Family-sponsored</option><option value="employment">Employment-based</option></select>
-  <label for="pref-category">Visa category</label><select id="pref-category"></select>
-  <label for="pref-mode">Chargeability selection</label><select id="pref-mode"><option value="country">Country or area</option><option value="column">Official chart column</option></select>
-  <label for="pref-area">Country, area or chart column</label><select id="pref-area"></select>
-  <label for="pref-path">Processing path</label><select id="pref-path"></select>
+  <label for="pref-group">Preference group</label><Choice id="pref-group"><option value="family">Family-sponsored</option><option value="employment">Employment-based</option></Choice>
+  <label for="pref-category">Visa category</label><Choice id="pref-category"></Choice>
+  <label for="pref-mode">Choose by</label><Choice id="pref-mode"><option value="country">Country or area</option><option value="column">Official chart column</option></Choice>
+  <label id="pref-area-label" for="pref-area">Country or area</label><Choice id="pref-area"></Choice>
+  <label for="pref-path">Processing path</label><Choice id="pref-path"></Choice>
   <button class="action" type="submit">Save preferences</button>
   <button type="button" id="unsubscribe-here">Unsubscribe from this row</button>
   <button type="button" id="remove-all">Delete all my subscriptions</button><button hidden type="button" id="confirm-delete">Confirm permanent deletion</button>
 </form><noscript>Enable JavaScript to use your private email link.</noscript><p><a href="/">Return to bulletin lookup</a></p></article></Publication>
 <script>
-  import {categories,countries,currentMonth,paths,type Edition,type Group,type Selection} from '../lib/bulletin';
+  import {categories,columnFor,countries,currentMonth,paths,type Edition,type Group,type Selection} from '../lib/bulletin';
+  import { enhanceChoices } from '../lib/choices';
+  const syncChoices = enhanceChoices();
   const recover=document.querySelector<HTMLFormElement>('#recover')!;
   const recoverStatus=document.querySelector<HTMLElement>('#recover-status')!;
   recover.onsubmit=async event=>{
@@ -30,7 +33,7 @@ import Publication from '../layouts/Publication.astro';
     try {
       const res=await fetch('/api/manage',{method:'POST',headers:{'Content-Type':'application/json'},
         body:JSON.stringify({action:'request',email:input.value})});
-      recoverStatus.textContent=res.ok?'If a link can be sent, check your inbox. If you don’t see it, check your spam or junk folder. Wait an hour before requesting another.':'Email requests are unavailable right now.';
+      recoverStatus.textContent=res.ok?'If you have a confirmed subscription, look for a private link in your inbox or spam folder. Please wait an hour before requesting another link.':'Email requests are unavailable right now.';
       if(res.ok) recover.reset();
     } catch{recoverStatus.textContent='Could not reach the email service. Please try again.';}
     finally{button.disabled=false;}
@@ -38,14 +41,36 @@ import Publication from '../layouts/Publication.astro';
   const form=document.querySelector<HTMLFormElement>('#prefs')!;
   const field=(id:string)=>document.querySelector<HTMLSelectElement>('#pref-'+id)!;
   let edition:Edition;
-  const options=(id:string,rows:string[][])=>field(id).replaceChildren(...rows.map(([v,label])=>new Option(label,v)));
+  function options(id: string, rows: string[][]) {
+    const target = field(id);
+    const previous = target.value;
+    target.replaceChildren(...rows.map(([value,label]) => new Option(label,value)));
+    if (rows.some(([value]) => value === previous)) target.value = previous;
+  }
   const group=()=>field('group').value as Group;
+  let lastCountry = '';
   function areas() {
     const columns=new Set([...edition[group()].final.columns,...edition[group()].filing.columns]);
-    options('area',field('mode').value==='column'?[...columns].map(c=>[c,c]):[...countries].sort((a,b)=>a[1].localeCompare(b[1])));
+    const manual = field('mode').value === 'column';
+    document.getElementById('pref-area-label')!.textContent = manual ? 'Official chart column' : 'Country or area';
+    options('area',manual?[...columns].map(c=>[c,c]):[...countries].sort((a,b)=>a[1].localeCompare(b[1])));
   }
   function categoryOptions() { options('category',categories(edition,group()).map(c=>[c.id,c.id+' — '+c.name]));areas(); }
-  field('group').onchange=categoryOptions;field('mode').onchange=areas;
+  field('group').onchange = () => {
+    const area = field('area').value;
+    categoryOptions();
+    field('area').value = area;
+    syncChoices();
+  };
+  field('mode').onchange = () => {
+    const manual = field('mode').value === 'column';
+    if (manual) lastCountry = field('area').value;
+    areas();
+    field('area').value = manual
+      ? columnFor(edition[group()].final.columns, lastCountry, false) ?? ''
+      : lastCountry;
+    syncChoices();
+  };
   async function request(data:Record<string,unknown>) {
     return fetch('/api/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,token})});
   }
@@ -60,12 +85,26 @@ import Publication from '../layouts/Publication.astro';
       edition=editions.find(e=>e.month===currentMonth()) ?? editions.at(-1)!;
       options('path',Object.entries(paths));
       field('group').value=selected.pref_group;field('mode').value=selected.manual?'column':'country';
+      lastCountry = selected.manual ? '' : selected.area;
       categoryOptions();field('area').value=selected.area;field('category').value=selected.category;field('path').value=selected.path;
-      form.hidden=false;status.textContent='Change the selection for this subscription.';
-    }catch{status.textContent='This private link is unavailable. Request a new link or open a recent alert.';}
+      syncChoices();
+      form.hidden=false;
+      status.textContent='Save your changes to update future alerts for this subscription.';
+    } catch {
+      if (token !== opened || action !== 'preferences') return;
+      recover.hidden=false;
+      status.textContent='We couldn’t load this subscription. Request a new link or open a recent alert.';
+    }
   }
   form.onsubmit=async event=>{
     event.preventDefault();
+    for (const id of ['category', 'area']) {
+      if (field(id).value) continue;
+      const label = document.getElementById('pref-' + id + '-label')!.textContent;
+      status.textContent = 'Choose an option for “' + label + '” before saving.';
+      document.getElementById('pref-' + id + '-trigger')!.focus();
+      return;
+    }
     try {
       const res=await request({action:'update',month:edition.month,group:group(),category:field('category').value,
         manual:field('mode').value==='column',area:field('area').value,path:field('path').value});
@@ -77,7 +116,7 @@ import Publication from '../layouts/Publication.astro';
       const res=await request({action:'unsubscribe'});
       if(!res.ok) throw Error();
       form.hidden=true;status.textContent='You are unsubscribed from this row.';
-    } catch {status.textContent='This link may have expired. Request a new email link to unsubscribe.';}
+    } catch {recover.hidden=false;status.textContent='This link may have expired. Request a new link to unsubscribe.';}
   };
   const deletion=document.querySelector<HTMLButtonElement>('#confirm-delete')!;
   document.querySelector<HTMLButtonElement>('#remove-all')!.onclick=()=>{deletion.hidden=false;deletion.focus();};
@@ -93,20 +132,20 @@ import Publication from '../layouts/Publication.astro';
     [action,token] = location.hash.slice(1).split('/');
     history.replaceState(null,'',location.pathname);
     form.hidden=true;deletion.hidden=true;
-    recover.hidden=action==='confirm' && /^[a-f0-9]{64}$/.test(token ?? '');
-    if(action==='preferences' && /^[0-9a-f]{64}$/.test(token)){
+    recover.hidden=['confirm','preferences','unsubscribe'].includes(action) && /^[a-f0-9]{64}$/.test(token ?? '');
+    if(action==='preferences' && recover.hidden){
       heading.textContent='Email preferences';btn.hidden=true;status.textContent='Loading your selection…';void preferences();return;
     }
     const valid = ['confirm','unsubscribe'].includes(action) && /^[0-9a-f]{64}$/.test(token ?? '');
     btn.hidden = !valid;
     if (!valid) {
       heading.textContent = 'Manage your subscription';
-      status.textContent = 'Open the private link in your Bulletin Watch email or request a new one below.';
+      status.textContent = 'Use the private link in an alert to change your preferences, unsubscribe or delete your subscriptions. If you need a new link, enter the email address you used for alerts. A new link opens your first confirmed subscription.';
       return;
     }
     const confirming = action === 'confirm';
     heading.textContent = confirming ? 'Confirm your subscription' : 'Unsubscribe from this row';
-    status.textContent = confirming ? 'Receive each new monthly bulletin and any cutoff changes for your selected row.' : 'Remove your email subscription and any queued alerts for this row.';
+    status.textContent = confirming ? 'Confirm to receive every monthly bulletin, even when your dates stay the same, and updates that affect your selection.' : 'Select “Unsubscribe” to stop future alerts for this selection. This won’t affect your other subscriptions.';
     btn.textContent = confirming ? 'Confirm email alerts' : 'Unsubscribe';
   }
   openLink();
@@ -120,7 +159,7 @@ import Publication from '../layouts/Publication.astro';
       if (res.ok) {
         status.textContent = currentAction === 'confirm' ? 'Your subscription is confirmed. You’ll receive monthly bulletins and changes to your row.' : 'You are unsubscribed from this row.';
         btn.hidden = true;
-      } else if (res.status === 410) { status.textContent = currentAction==='confirm' ? 'This confirmation link has expired or has already been used. For a pending signup, request a new confirmation from the bulletin lookup.' : 'This link has expired or has already been used. Request a new management link below.'; btn.hidden = true; recover.hidden=false; }
+      } else if (res.status === 410) { status.textContent = currentAction==='confirm' ? 'This link has expired or was already used. If you haven’t confirmed yet, request alerts again on the lookup page.' : 'This link has expired or has already been used. Request a new management link below.'; btn.hidden = true; recover.hidden=currentAction==='confirm'; }
       else throw Error();
     } catch { status.textContent = 'Could not update your subscription. Please try again.'; }
     finally { btn.disabled = false; }

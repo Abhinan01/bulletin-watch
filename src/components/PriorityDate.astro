@@ -1,0 +1,43 @@
+---
+import Icon from './Icon.astro';
+import '../styles/priority-date.css';
+---
+<div class="priority-control">
+  <input type="text" id="priority" placeholder="MM/DD/YYYY" inputmode="numeric" autocomplete="off"
+    spellcheck="false" aria-describedby="priority-format private-help" />
+  <span class="sr-only" id="priority-format">Enter month, day and four-digit year, or press the down arrow to open the calendar.</span>
+  <button type="button" id="priority-trigger" aria-label="Open calendar" aria-expanded="false"
+    aria-haspopup="dialog" aria-controls="priority-calendar">
+    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true" width="19" height="19">
+      <rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7.5 3v4m9-4v4M3 10h18"/>
+    </svg>
+  </button>
+  <div hidden id="priority-calendar" role="dialog" aria-label="Priority date calendar">
+    <div class="calendar-nav">
+      <button type="button" id="priority-period" aria-expanded="false" aria-controls="priority-periods">
+        <span aria-live="polite" aria-atomic="true"></span><Icon name="down"/>
+      </button>
+      <button type="button" id="priority-back" aria-label="Previous month"><Icon name="down"/></button>
+      <button type="button" id="priority-forward" aria-label="Next month"><Icon name="down"/></button>
+    </div>
+    <table id="priority-days" role="grid" aria-labelledby="priority-period">
+      <thead><tr>
+        {['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].map(day =>
+          <th scope="col" aria-label={day}>{day.slice(0,2)}</th>)}
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+    <div id="priority-periods" hidden>
+      <table id="priority-years" role="grid" aria-label="Year"><tbody></tbody></table>
+      <table id="priority-months" role="grid" aria-label="Month"><tbody></tbody></table>
+    </div>
+    <div class="calendar-actions">
+      <button type="button" id="priority-clear">Clear</button>
+      <button type="button" id="priority-today">Today</button>
+    </div>
+  </div>
+</div>
+<script>
+  import { setupPriorityDate } from '../lib/priority-date';
+  setupPriorityDate();
+</script>

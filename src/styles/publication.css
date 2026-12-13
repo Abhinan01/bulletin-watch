@@ -53,7 +53,8 @@ button, select, input[type=checkbox], input[type=radio] { cursor: pointer }
 a, .text-button { color: var(--accent); text-underline-offset: 3px; text-decoration: underline; text-decoration-thickness: 1px }
 a:hover, .text-button:hover { text-decoration-thickness: 2px }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px }
-input:not([type=checkbox],[type=radio]):focus-visible, select:focus-visible, .picker select:focus-visible + .chosen {
+input:not([type=checkbox],[type=radio]):focus-visible, select:focus-visible,
+.picker > button:is(:focus-visible, [aria-expanded=true]) {
   border-color: var(--focus);
   outline: 1px solid var(--focus);
   outline-offset: 0;
@@ -151,25 +152,31 @@ button:disabled .tab-month { font-size: 16px; font-weight: 400; letter-spacing: 
 .segments label + label { margin-left: -1px; border-radius: 0 var(--round) var(--round) 0 }
 .segments label:has(:checked) { position: relative; color: var(--accent); background: var(--wash); border-color: var(--accent); font-weight: 630 }
 input[type=checkbox], input[type=radio] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); flex: none }
-input:not([type=checkbox],[type=radio]), select, .chosen {
+input:not([type=checkbox],[type=radio]), select, .picker > button {
   display: block; width: 100%; max-width: 100%; height: 45px; padding: 0 13px; font-size: 15px;
   background: var(--field); border: 1px solid var(--edge); border-radius: var(--round);
 }
 input::placeholder { color: var(--dim) }
-.picker, #country-box { position: relative }
-.picker select { opacity: 0; position: absolute; inset: 0; height: 100%; z-index: 1 }
-.chosen { display: flex; align-items: center; min-height: 45px; height: auto; padding: 10px 35px 10px 13px; font-size: 14px; line-height: 1.35; text-wrap: pretty }
+.picker, #country-box { position: relative; min-width: 0 }
+.picker > button { display: flex; align-items: center; min-height: 45px; height: auto; text-align: left; padding: 10px 36px 10px 13px; font-size: 15px; line-height: 1.35; text-wrap: pretty }
+.picker > button[aria-expanded=true] .icon-down { transform: translateY(-50%) rotate(180deg); color: var(--accent) }
 .picker svg, #country-box svg { position: absolute; top: 50%; transform: translateY(-50%); color: var(--dim) }
 .picker svg { right: 13px }
 #country-box svg { left: 13px }
 #country { padding-left: 40px }
-#country-list {
+.choice-list {
   position: absolute; top: calc(100% + 3px); left: 0; right: 0; z-index: 5; background: var(--field);
   border: 1px solid var(--edge); max-height: min(230px, 42vh); overflow-y: auto; list-style: none;
+  color: var(--text); font: 400 15px/1.45 var(--body); border-radius: var(--round);
+  scrollbar-color: var(--edge) var(--field); overscroll-behavior: contain;
 }
-#country-list li { cursor: pointer; padding: 9px 12px }
-#country-list li:hover, #country-list .highlight { background: var(--wash); color: var(--accent) }
-#country-list li[aria-selected=true] { font-weight: 650 }
+.choice-list.above { top: auto; bottom: calc(100% + 3px) }
+.choice-list li { cursor: pointer; padding: 10px 12px }
+.choice-list li:hover, .choice-list .highlight { background: var(--wash); color: var(--accent) }
+.choice-list li[aria-selected=true] { font-weight: 600; color: var(--accent) }
+@media (forced-colors: active) {
+  .choice-list .highlight { outline: 2px solid Highlight; outline-offset: -2px }
+}
 .field-heading { justify-content: space-between; gap: 3px 10px; flex-wrap: wrap }
 .field-heading button { font-size: 13px; margin-bottom: 7px }
 .help, .mapping, .comparison { display: block; font-size: 13px; line-height: 1.4; color: var(--dim); margin-top: 6px; font-weight: 400 }

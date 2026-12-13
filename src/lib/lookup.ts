@@ -4,6 +4,8 @@ import { fullDate, movement } from './email';
 import { previousMonth } from './publication-update';
 import type { Edition, Group, Publication, Selection } from './bulletin';
 import { TERMS_VERSION } from './terms';
+import { enhanceChoices } from './choices';
+import { priorityISO } from './priority-date';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const select = (id: string) => el<HTMLSelectElement>(id);
@@ -20,6 +22,7 @@ let group: Group = 'family';
 let area = 'NP';
 let manual = false;
 const categoryField = select('category'), country = input('country'), column = select('column');
+const syncChoices = enhanceChoices();
 const allCountries = [...countries.entries()].sort((a,b) => a[1].localeCompare(b[1]));
 let choices: [string, string][] = [];
 let highlighted = -1;
@@ -36,7 +39,7 @@ let signupInProgress = false;
 let editionPicked = false;
 let mailStatus = 'Checking email availability…';
 
-function invalidateRow(message = 'Your selection changed. Look up the bulletin again to see this row.') {
+function invalidateRow(message = 'Your selection changed. Select “Look up bulletin” to see the updated dates.') {
   if (row.hidden) return;
   row.hidden = true;
   el('reference').hidden = false;
@@ -55,16 +58,12 @@ function columnLabel(filing?: string, final?: string) {
 function updateMailAvailability() {
   const archived = editionStatus(month) === 'Archived';
   signupButton.disabled = !emailEnabled || signupInProgress || archived;
-  el('email-availability').textContent = archived ? 'Choose a current or upcoming edition to request alerts.' : mailStatus;
+  el('email-availability').textContent = archived ? 'Email signup will reopen when a current or upcoming bulletin is available.' : mailStatus;
 }
 
 function updateSelection() {
   invalidateRow();
   const s = selection();
-  // Preserve a native select while wrapping the visible label on narrow screens.
-  for (const field of [categoryField, column, select('path')]) {
-    field.nextElementSibling!.textContent = field.selectedOptions[0]?.textContent ?? '';
-  }
   const charts = edition()[group];
   const columns = columnLabel(columnFor(charts.filing.columns, s.area, manual), columnFor(charts.final.columns, s.area, manual));
   country.setCustomValidity(!manual && !area ? 'Choose a country or area from the list.' : '');
@@ -82,6 +81,7 @@ function updateFields() {
   setOptions(categoryField, categories(e, group).map(c => [c.id, c.id + ' — ' + c.name]));
   const cols = new Set([...e[group].filing.columns, ...e[group].final.columns]);
   setOptions(column, [...cols].map(c => [c,c]));
+  syncChoices();
   el('category-help').hidden = group !== 'family';
   updateSelection();
 }
@@ -101,7 +101,7 @@ function renderRow() {
     const value = facts[kind].value;
     el(kind).textContent = fullDate(value);
     el(kind).dataset.period = monthName(month);
-    el(kind + '-compare').textContent = compareDate(value, input('priority').value);
+    el(kind + '-compare').textContent = compareDate(value, priorityISO(input('priority').value));
     el(kind + '-prior').dataset.period = monthName(priorMonth);
     el(kind + '-prior').textContent = before ? fullDate(before[kind].value) : '';
     el(kind + '-movement').textContent = before ? movement(before[kind].value, value) : '';
@@ -131,11 +131,11 @@ function renderRow() {
     }
   } else {
     note.textContent = path === 'consular'
-      ? 'The State Department publishes both charts. Follow your individual National Visa Center instructions.'
-      : 'Dates for Filing covers the filing stage. Final Action Dates covers visa number availability.';
+      ? 'The State Department publishes both charts. Follow the instructions the National Visa Center sends you about submitting documents.'
+      : 'The filing chart covers the document stage. The final action chart shows when a visa number may be available.';
   }
   if (facts.exception) details.push(facts.exception);
-  details.push(...(facts.notes ?? ['Row footnotes have not been verified for this edition.']));
+  details.push(...(facts.notes ?? ['Check the official bulletin for footnotes. We couldn’t verify them for this month.']));
   el('row-notes').replaceChildren(...details.map(text => {
     const p = document.createElement('p');
     p.textContent = text;
@@ -261,11 +261,11 @@ el('area-mode').addEventListener('click', () => {
   manual = !manual; closeList(); el('country-box').hidden = manual; el('column-box').hidden = !manual;
   el('country-help').hidden = manual;
   country.disabled = manual;
-  el<HTMLLabelElement>('area-label').htmlFor = manual ? 'column' : 'country';
+  el<HTMLLabelElement>('area-label').htmlFor = manual ? 'column-trigger' : 'country';
   el('area-label').textContent = manual ? 'Official chart column' : 'Country of chargeability';
   el('area-mode').textContent = manual ? 'Choose by country' : 'Choose chart column';
   updateSelection();
-  (manual ? column : country).focus();
+  (manual ? el('column-trigger') : country).focus();
 });
 function selectEdition(tab: HTMLButtonElement) {
   const value = tab.dataset.month;
@@ -322,12 +322,12 @@ el('signup').addEventListener('submit', async event => {
       email: requestedEmail, month, group, category: s.category, area: s.area, manual, path: s.path, acceptedTermsVersion: TERMS_VERSION
     }) });
     if (response.status === 202) {
-      el('signup-status').textContent = 'If this request can be processed, check your inbox for a confirmation or management link. If you don’t see it, check your spam or junk folder. Wait an hour before requesting another.';
+      el('signup-status').textContent = 'Check your inbox for a link to confirm or manage alerts. If it doesn’t arrive, check your spam or junk folder. Wait an hour before requesting another link.';
       if (email.value === requestedEmail) email.value = '';
     } else if (response.status === 400) {
-      el('signup-status').textContent = 'Check your email address and selection. If you still cannot sign up, refresh the page and review the latest terms.';
+      el('signup-status').textContent = 'Check your email address and selections. If the problem continues, refresh the page and review the latest terms.';
     } else el('signup-status').textContent = 'Email signup is unavailable right now. Please try again later.';
-  } catch { el('signup-status').textContent = 'Could not reach the email service. Please try again.'; }
+  } catch { el('signup-status').textContent = 'We couldn’t reach the email service. Please try again.'; }
   finally { signupInProgress = false; updateMailAvailability(); }
 });
 renderEdition();
@@ -345,4 +345,4 @@ fetch('/api/bulletins').then(async res => {
     renderEdition();
   }
   updateMailAvailability();
-}).catch(() => { mailStatus = 'Offline lookup. Reconnect to request email alerts.'; updateMailAvailability(); });
+}).catch(() => { mailStatus = 'We couldn’t load the latest update. Refresh the page to try again.'; updateMailAvailability(); });

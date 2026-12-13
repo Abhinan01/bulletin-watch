@@ -15,6 +15,16 @@ const privateDate = '1987-02-17';
 const unexpected = [];
 mkdirSync(output, { recursive: true });
 
+async function choose(page, id, value) {
+  const source = page.locator('#' + id);
+  const index = typeof value === 'number' ? value : await source.evaluate((select, value) =>
+    Array.from(select.options).findIndex(option => option.value === value), value);
+  assert(index >= 0, 'Missing choice for ' + id);
+  await page.locator('#' + id + '-trigger').click();
+  await page.locator('#' + id + '-option-' + index).click();
+  assert.equal(await source.evaluate(select => select.selectedIndex), index);
+}
+
 async function checkReflow(page) {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Content exceeds the viewport');
 }
@@ -93,12 +103,12 @@ try {
   for (const chart of ['filing', 'final']) assert((await desktop.locator('#' + chart).innerText()).trim());
 
   for (const change of [
-    () => desktop.locator('#category').selectOption('F2A'),
-    () => desktop.locator('#path').selectOption('adjustment'),
+    () => choose(desktop, 'category', 'F2A'),
+    () => choose(desktop, 'path', 'adjustment'),
     () => desktop.locator('#priority').fill(privateDate),
     () => desktop.getByRole('radio', { name: 'Employment-based' }).check(),
     () => desktop.locator('#area-mode').click(),
-    () => desktop.locator('#column').selectOption({ index: 1 }),
+    () => choose(desktop, 'column', 1),
   ]) {
     await change();
     assert(await desktop.locator('#row-preview').isHidden(), 'A stale result remained after a changed selection');
@@ -142,7 +152,7 @@ try {
   assert.match(await badge.innerText(), /new/i);
   assert.equal(await rollover.locator('#official').getAttribute('href'), december.source);
   await rollover.getByRole('radio', { name: 'Employment-based' }).check();
-  await rollover.locator('#category').selectOption('EB-2');
+  await choose(rollover, 'category', 'EB-2');
   await rollover.locator('#terms').check();
   await rollover.locator('#lookup-button').click();
   assert.equal(await rollover.locator('#prior-heading').innerText(), 'November 2026');
@@ -212,7 +222,7 @@ try {
   assert(await signup.locator('#row-preview').isHidden());
   await signup.locator('#terms').check();
   await signup.locator('#email').press('Enter');
-  await signup.getByText(/If this request can be processed/).waitFor();
+  await signup.getByText(/Check your inbox for a link to confirm or manage alerts/).waitFor();
   assert.equal(submitted.length, 1);
   assert.deepEqual(Object.keys(submitted[0]).sort(), ['acceptedTermsVersion', 'area', 'category', 'email', 'group', 'manual', 'month', 'path']);
   assert.equal(submitted[0].acceptedTermsVersion, TERMS_VERSION);
@@ -250,10 +260,10 @@ try {
   await mobile.locator('#lookup-button').tap();
   await mobile.locator('#row-preview').waitFor();
   assert.equal(await mobile.locator('#path-source').getAttribute('target'), null);
-  await mobile.locator('#path').selectOption('adjustment');
+  await choose(mobile, 'path', 'adjustment');
   await mobile.locator('#lookup-button').tap();
   assert.equal(await mobile.locator('#path-source').getAttribute('target'), '_blank');
-  await mobile.locator('#path').selectOption('tracking');
+  await choose(mobile, 'path', 'tracking');
   await mobile.locator('#lookup-button').tap();
   assert.equal(await mobile.locator('#path-source').getAttribute('target'), null);
   await checkReflow(mobile);
