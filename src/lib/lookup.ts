@@ -26,6 +26,12 @@ let highlighted = -1;
 const terms = input('terms');
 const row = el('row-preview');
 const signupButton = el<HTMLButtonElement>('signup-button');
+const currentTab = el<HTMLButtonElement>('current');
+const upcomingTab = el<HTMLButtonElement>('upcoming');
+const tabs = [currentTab, upcomingTab];
+const badge = el('upcoming-badge');
+const noticeKey = 'bulletin-watch-upcoming-shown';
+let announcedMonth: string | undefined;
 let signupInProgress = false;
 let editionPicked = false;
 let mailStatus = 'Checking email availability…';
@@ -153,25 +159,47 @@ function renderRow() {
   row.scrollIntoView({block:'nearest'});
 }
 
+// Announce a new edition once per browser, even if the visitor never opens it.
+// Background loads should not consume the notice before the page is visible.
+function showNewEdition() {
+  const next = upcomingTab.dataset.month;
+  if (!next || month === next) {
+    badge.hidden = true;
+    return;
+  }
+  if (announcedMonth === next || document.hidden) return;
+  announcedMonth = next;
+  try {
+    badge.hidden = localStorage.getItem(noticeKey) === next;
+    if (!badge.hidden) localStorage.setItem(noticeKey, next);
+  } catch {
+    // Without browser storage the notice can only be dismissed for this page.
+    badge.hidden = false;
+  }
+}
+
 function renderEdition() {
   const e = edition();
-  const picker = select('edition-switch');
-  setOptions(picker, publication.editions.map(b => [b.month, monthName(b.month) + ' · ' + editionStatus(b.month)]));
-  picker.value = month;
-  picker.disabled = publication.editions.length < 2;
-  const status = editionStatus(month);
-  el('edition-month').textContent = monthName(month);
-  el('edition-status').hidden = status === 'Current';
-  el('edition-status').textContent = status;
-  const next = publication.editions.find(b => editionStatus(b.month) === 'Upcoming');
-  const upcoming = el('upcoming');
-  upcoming.hidden = !next || month === next.month;
-  upcoming.dataset.month = next?.month ?? '';
-  upcoming.textContent = next ? 'Upcoming bulletin · ' + monthName(next.month) + ' →' : '';
+  const today = currentMonth();
+  const current = publication.editions.find(b => b.month === today);
+  const upcoming = publication.editions.find(b => previousMonth(b.month) === today);
+  for (const tab of tabs) {
+    const bulletin = tab === currentTab ? current : upcoming;
+    const selected = bulletin?.month === month;
+    tab.disabled = !bulletin;
+    tab.dataset.month = bulletin?.month ?? '';
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    el(tab.id + '-month').textContent = bulletin ? monthName(bulletin.month) : 'Unavailable';
+  }
+  const archived = month < today;
+  el('edition-panel').setAttribute('aria-labelledby', archived ? 'stale' : month === today ? 'current' : 'upcoming');
+  showNewEdition();
   el<HTMLAnchorElement>('official').href = e.source;
   el('checked').textContent = checkTime(e.verifiedAt ?? publication.checkedAt);
   el<HTMLTimeElement>('checked').dateTime = e.verifiedAt ?? publication.checkedAt;
-  el('stale').hidden = editionStatus(month) !== 'Archived' && Date.now() - Date.parse(e.verifiedAt ?? publication.checkedAt) < 48 * 3600000;
+  el('stale').hidden = !archived && Date.now() - Date.parse(e.verifiedAt ?? publication.checkedAt) < 48 * 3600000;
+  el('stale').textContent = 'Showing the last verified bulletin for ' + monthName(month) + '. Check the official source for newer information.';
   updateFields();
 }
 function closeList() {
@@ -239,17 +267,28 @@ el('area-mode').addEventListener('click', () => {
   updateSelection();
   (manual ? column : country).focus();
 });
-function selectEdition(value: string) {
+function selectEdition(tab: HTMLButtonElement) {
+  const value = tab.dataset.month;
+  if (!value || value === month) return;
   editionPicked = true;
   month = value;
   renderEdition();
 }
-select('edition-switch').addEventListener('change', () => selectEdition(select('edition-switch').value));
-el('upcoming').addEventListener('click', () => {
-  const upcoming = el('upcoming').dataset.month;
-  if (!upcoming) return;
-  selectEdition(upcoming);
-  select('edition-switch').focus();
+for (const tab of tabs) {
+  tab.addEventListener('click', () => selectEdition(tab));
+  tab.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const target = event.key === 'Home' ? currentTab : event.key === 'End' ? upcomingTab
+      : tab === currentTab ? upcomingTab : currentTab;
+    if (target.disabled) return;
+    selectEdition(target);
+    target.focus();
+  });
+}
+document.addEventListener('visibilitychange', showNewEdition);
+window.addEventListener('pageshow', event => {
+  if (event.persisted) badge.hidden = true;
 });
 document.querySelectorAll<HTMLInputElement>('[name="group"]').forEach(radio => radio.addEventListener('change', () => { group = radio.value as Group; updateFields(); }));
 for (const id of ['category','column','path']) el(id).addEventListener('change', updateSelection);

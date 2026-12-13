@@ -3,29 +3,30 @@ import Publication from '../layouts/Publication.astro';
 import GuideNote from '../components/GuideNote.astro';
 import Icon from '../components/Icon.astro';
 import seed from '../data/verified.json';
-import { categories, chartNames, checkTime, currentMonth, editionStatus, groups, monthName, paths } from '../lib/bulletin';
+import { categories, chartNames, checkTime, currentMonth, groups, monthName, paths } from '../lib/bulletin';
 const e = seed.editions.find(e => e.month === currentMonth()) ?? seed.editions.at(-1)!;
 const checkedAt = e.verifiedAt ?? seed.checkedAt;
 ---
 <Publication title="Visa bulletin lookup" active="Bulletin lookup">
 <section class="edition" aria-labelledby="edition-title">
-  <div class="edition-name">
-    <h1 id="edition-title">U.S. Visa Bulletin</h1>
-    <div class="month">
-      <span id="edition-month">{monthName(e.month)}</span><Icon name="down"/>
-      <select id="edition-switch" aria-label="Bulletin month">
-        {seed.editions.map(b => <option value={b.month} selected={b.month === e.month}>{monthName(b.month)} · {editionStatus(b.month)}</option>)}
-      </select>
-    </div>
-    <span id="edition-status" hidden></span>
+  <h1 id="edition-title">U.S. Visa Bulletin</h1>
+  <div id="edition-switch" role="tablist" aria-label="Bulletin edition">
+    <button id="current" type="button" role="tab" aria-controls="edition-panel" aria-selected="false" disabled>
+      <span class="tab-label">Current</span>
+      <span class="tab-month" id="current-month">Checking…</span>
+    </button>
+    <button id="upcoming" type="button" role="tab" aria-controls="edition-panel" aria-selected="false" tabindex="-1" disabled>
+      <span class="tab-label">Upcoming <span id="upcoming-badge" hidden>New</span></span>
+      <span class="tab-month" id="upcoming-month">Checking…</span>
+    </button>
   </div>
   <div class="verification">
     <span><Icon name="clock"/>Last checked <time id="checked" datetime={checkedAt}>{checkTime(checkedAt)}</time></span>
     <a id="official" href={e.source} target="_blank" rel="noopener noreferrer">Official bulletin <Icon name="out"/></a>
   </div>
 </section>
-<button id="upcoming" type="button" class="text-button" hidden></button>
-<p hidden id="stale" class="notice">Showing the last verified edition. Check the official source for newer information.</p>
+<div id="edition-panel" role="tabpanel" aria-labelledby="current">
+<p hidden id="stale" class="notice" role="status"></p>
 <noscript><p class="notice">Enable JavaScript to look up a row or request email alerts. You can also read the <a href={e.source} target="_blank" rel="noopener noreferrer">official bulletin for {monthName(e.month)}</a>.</p></noscript>
 
 <form id="lookup-form" method="post" aria-label="Find your bulletin row">
@@ -140,5 +141,6 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
     <p>We check every 10 minutes midmonth and every 30 minutes during the first 10 and last 5 days. Weekend updates wait until Monday (Eastern time). Verification and email limits may delay alerts.</p>
   </div>
 </section>
+</div>
 <script>import '../lib/lookup';</script>
 </Publication>

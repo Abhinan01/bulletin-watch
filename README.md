@@ -11,7 +11,7 @@ A free, independent U.S. Visa Bulletin tracker. Look up Dates for Filing and Fin
 ## What it does
 
 - Opens in dark mode and remembers an explicit choice of light or dark on the same device. The lookup compares the selected month with the previous calendar month when both are verified.
-- Shows a new bulletin as upcoming when verified. It becomes the default on the first of its month in Eastern time. Reload an open page to pick up the change.
+- The Current and Upcoming tabs show only those two editions. Upcoming becomes available when verified and shows a “New” badge on the first visit for each release in that browser. It becomes the default on the first of its month in Eastern time. Reload an open page to pick up the change.
 - Shows both official chart entries alongside the selected month, chargeability column, source links, and verification time. Adjustment of status lookups include the USCIS chart and matching cutoff when verified.
 - Sends each new monthly bulletin to confirmed subscribers, even when their dates stay the same. Corrections and later USCIS announcements reach affected subscribers. A persistent delivery queue prevents duplicate jobs and respects sender quotas.
 - Keeps the optional priority date in the browser. Email alerts require double opt-in and include links to manage preferences and unsubscribe.

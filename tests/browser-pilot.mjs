@@ -99,10 +99,6 @@ try {
     () => desktop.getByRole('radio', { name: 'Employment-based' }).check(),
     () => desktop.locator('#area-mode').click(),
     () => desktop.locator('#column').selectOption({ index: 1 }),
-    async () => {
-      const alternate = await desktop.locator('#edition-switch option:not(:checked)').first().getAttribute('value');
-      await desktop.locator('#edition-switch').selectOption(alternate);
-    },
   ]) {
     await change();
     assert(await desktop.locator('#row-preview').isHidden(), 'A stale result remained after a changed selection');
@@ -114,17 +110,37 @@ try {
   await desktop.emulateMedia({ colorScheme: 'dark' });
   assert.equal(await desktop.locator('html').evaluate(root => getComputedStyle(root).colorScheme), 'dark');
 
-  // Simulate January publication and the Eastern-time month boundary entirely in this tab.
+  // Simulate two releases and the Eastern month boundary without contacting the agencies.
   const rollover = await browser.newPage();
   const [november, december] = seed.editions;
-  const january = { ...december, month: '2027-01' };
-  let response = { ...seed, editions: [december, january], priorEdition: november };
+  const checkedAt = '2027-01-01T04:59:59Z';
+  const january = { ...december, month: '2027-01', verifiedAt: checkedAt, source: december.source.replace('december-2026', 'january-2027') };
+  let response = { checkedAt, editions: [november, december] };
   await rollover.route('**/api/bulletins', route => route.fulfill({ json: response }));
-  await rollover.clock.setFixedTime(new Date('2027-01-01T04:59:59Z'));
+  await rollover.clock.setFixedTime(new Date(checkedAt));
   await open(rollover);
-  const picker = rollover.locator('#edition-switch');
-  assert.equal(await picker.inputValue(), '2026-12');
-  assert.match(await picker.innerText(), /January 2027 · Upcoming/);
+  const reload = () => rollover.reload({ waitUntil: 'networkidle' });
+  const tabs = rollover.getByRole('tablist');
+  const current = tabs.getByRole('tab', { name: /current/i });
+  const upcoming = tabs.getByRole('tab', { name: /upcoming/i });
+  const badge = upcoming.locator('#upcoming-badge');
+  assert.equal(await tabs.getByRole('tab').count(), 2);
+  assert.equal(await rollover.locator('select#edition-switch, #edition-switch select').count(), 0);
+  assert.doesNotMatch(await tabs.innerText(), /archived|november/i);
+  assert.equal(await current.getAttribute('aria-selected'), 'true');
+  assert(await upcoming.isVisible() && await upcoming.isDisabled());
+  assert.equal(await upcoming.locator('.tab-month').innerText(), 'Unavailable');
+  assert(await badge.isHidden());
+  await current.press('ArrowRight');
+  assert(await hasFocus(current));
+
+  response = { checkedAt, editions: [december, january], priorEdition: november };
+  await reload();
+  assert.equal(await current.getAttribute('aria-selected'), 'true');
+  assert.equal(await upcoming.getAttribute('aria-selected'), 'false');
+  assert(await upcoming.isEnabled() && await badge.isVisible());
+  assert.match(await badge.innerText(), /new/i);
+  assert.equal(await rollover.locator('#official').getAttribute('href'), december.source);
   await rollover.getByRole('radio', { name: 'Employment-based' }).check();
   await rollover.locator('#category').selectOption('EB-2');
   await rollover.locator('#terms').check();
@@ -132,26 +148,50 @@ try {
   assert.equal(await rollover.locator('#prior-heading').innerText(), 'November 2026');
   assert.equal(await rollover.locator('#selected-heading').innerText(), 'December 2026');
   assert.equal(await rollover.locator('#filing-movement').innerText(), 'No change');
-  assert.match(await rollover.locator('#upcoming').innerText(), /January 2027/);
-  await rollover.locator('#upcoming').click();
-  assert.equal(await picker.inputValue(), '2027-01');
+  await current.press('ArrowRight');
+  assert(await hasFocus(upcoming));
+  assert.equal(await upcoming.getAttribute('aria-selected'), 'true');
+  assert.equal(await current.getAttribute('aria-selected'), 'false');
+  assert.equal(await rollover.locator('#official').getAttribute('href'), january.source);
+  assert(await badge.isHidden());
   assert(await rollover.locator('#row-preview').isHidden());
-  assert.equal(await rollover.locator('#edition-status').innerText(), 'Upcoming');
   await rollover.locator('#lookup-button').click();
   assert.equal(await rollover.locator('#prior-heading').innerText(), 'December 2026');
   assert.equal(await rollover.locator('#selected-heading').innerText(), 'January 2027');
+  await upcoming.press('ArrowLeft');
+  assert(await hasFocus(current));
+  assert.equal(await current.getAttribute('aria-selected'), 'true');
+  assert(await rollover.locator('#row-preview').isHidden());
+  assert(await badge.isHidden());
+  await reload();
+  assert(await badge.isHidden(), 'A seen upcoming bulletin was announced again');
+
   await rollover.clock.setFixedTime(new Date('2027-01-01T05:00:00Z'));
-  await rollover.goto(origin, { waitUntil: 'networkidle' });
-  assert.equal(await picker.inputValue(), '2027-01');
-  assert(await rollover.locator('#upcoming').isHidden());
-  assert(await rollover.locator('#edition-status').isHidden());
-  response = { ...seed, editions: [december] };
-  await rollover.reload({ waitUntil: 'networkidle' });
-  assert.equal(await picker.inputValue(), '2026-12');
+  await reload();
+  assert.equal(await current.getAttribute('aria-selected'), 'true');
+  assert.equal(await rollover.locator('#official').getAttribute('href'), january.source);
+  assert(await upcoming.isVisible() && await upcoming.isDisabled());
+  assert(await badge.isHidden());
+  response = { checkedAt, editions: [december] };
+  await reload();
   assert(await rollover.locator('#stale').isVisible());
   await rollover.locator('#terms').check();
   await rollover.locator('#lookup-button').click();
   assert(await rollover.locator('#prior-heading').isHidden());
+  assert.equal(await rollover.locator('#selected-heading').innerText(), 'December 2026');
+
+  const february = { ...january, month: '2027-02', source: january.source.replace('january-2027', 'february-2027') };
+  response = { checkedAt, editions: [january, february], priorEdition: december };
+  await rollover.setViewportSize({ width: 375, height: 850 });
+  await reload();
+  assert(await badge.isVisible(), 'A newly published month needs its own badge');
+  await checkReflow(rollover);
+  const first = await current.boundingBox(), second = await upcoming.boundingBox();
+  assert(first && second && first.x < second.x && Math.abs(first.y - second.y) < 2, 'Tabs must stay side by side on mobile');
+  await reload();
+  assert(await badge.isHidden(), 'The notice should appear only on the first visit, even without a click');
+  await upcoming.click();
+  assert.equal(await rollover.locator('#official').getAttribute('href'), february.source);
   await rollover.close();
 
   // Accept test signup requests locally; no address or message is forwarded to the Worker or relay.
@@ -252,7 +292,7 @@ try {
     rmSync(zoomProfile, { recursive: true, force: true });
   }
   assert.deepEqual(unexpected, []);
-  console.log('Passed explicit lookup and signup-first consent, editing and withdrawing consent, keyboard-only lookup, 375px mobile, 200% zoom, dark appearance, local priority-date privacy and recovery controls.');
+  console.log('Passed edition tabs, first-visit badges, month rollover, explicit lookup and signup-first consent, editing and withdrawing consent, keyboard-only lookup, 375px mobile, 200% zoom, dark appearance, local priority-date privacy and recovery controls.');
 } finally {
   await browser.close();
 }

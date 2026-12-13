@@ -33,6 +33,18 @@ async function checkTheme(page, expected) {
   assert.deepEqual(result, [expected, expected], page.url() + ' should use the ' + expected + ' theme');
 }
 
+async function checkCountryFocus(page) {
+  const country = page.locator('#country');
+  await country.click();
+  assert(await page.locator('#country-list').isVisible());
+  const [red, , blue, width] = await country.evaluate(input => {
+    const style = getComputedStyle(input);
+    return [...style.outlineColor.match(/\d+/g).map(Number), parseFloat(style.outlineWidth)];
+  });
+  assert(blue > red && width > 0, 'Country search should retain a visible blue focus indicator');
+  await country.press('Escape');
+}
+
 try {
   for (const colorScheme of ['light', 'dark']) {
     const page = await openPage(colorScheme);
@@ -43,10 +55,12 @@ try {
     }
     const toggle = page.locator('button#theme');
     assert(await toggle.isVisible());
+    await checkCountryFocus(page);
     await page.emulateMedia({ colorScheme: colorScheme === 'dark' ? 'light' : 'dark' });
     await checkTheme(page, 'dark');
     await toggle.press('Enter');
     await checkTheme(page, 'light');
+    await checkCountryFocus(page);
     assert.equal(await page.evaluate(() => localStorage.getItem('bulletin-watch-theme')), 'light');
     await page.emulateMedia({ colorScheme: 'dark' });
     await checkTheme(page, 'light');
