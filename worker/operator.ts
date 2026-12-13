@@ -1,4 +1,4 @@
-export interface OperatorConfig { OPERATOR_NAME?:string; OPERATOR_EMAIL?:string }
+interface OperatorConfig { OPERATOR_NAME?:string; OPERATOR_EMAIL?:string }
 export function operatorDetails(config:OperatorConfig) {
   const name=config.OPERATOR_NAME?.trim();
   const email=config.OPERATOR_EMAIL?.trim();

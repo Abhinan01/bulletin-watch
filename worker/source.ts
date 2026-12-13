@@ -1,8 +1,8 @@
-import { category, currentMonth, fallbackColumn, indexUrl, isoCutoff, monthName, normalize } from '../src/lib/bulletin.ts';
+import { category, currentMonth, fallbackColumn, indexUrl, isoCutoff, monthName, normalize, uscisUrl } from '../src/lib/bulletin.ts';
 import type { Chart, Edition, Group, Kind, Publication } from '../src/lib/bulletin.ts';
 
 import { plain, bulletinNotes, mergeUscisGuidance, inspectUscisGuidance, parseUscisGuidance, uscisMonthlyLink } from './guidance.ts';
-import { uscisUrl } from '../src/lib/bulletin.ts';
+
 export function discover(html: string, now: Date) {
   const current = currentMonth(now);
   const next = new Date(current + '-01T12:00:00Z');
@@ -60,12 +60,7 @@ export function parseEdition(html: string, month: string, source: string): Editi
   return { month, source, notes:bulletinNotes(html), ...parsed };
 }
 export type Reader = (url:string)=>Promise<{html:string;url:string}>;
-async function officialHtml(url:string) {
-  const res=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(10000)});
-  if(!res.ok) throw Error('Official source unavailable');
-  return {html:await res.text(),url};
-}
-export async function fetchPublication(previous?:Publication, read:Reader=officialHtml, now=new Date(),
+export async function fetchPublication(previous:Publication | undefined, read:Reader, now=new Date(),
   report?:(source:'State'|'USCIS',issue:string)=>void):Promise<Publication> {
   const checkedAt=now.toISOString();
   let editions:Edition[]=previous?.editions.map(e=>({...e,verifiedAt:e.verifiedAt ?? previous.checkedAt,...mergeUscisGuidance(e)})) ?? [];

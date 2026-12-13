@@ -127,6 +127,3 @@ export function mergeUscisGuidance(previous?: Edition, observed?: ReturnType<typ
   }
   return {uscis, uscisPending};
 }
-export function parseChoices(html:string,month:string,source:string,verifiedAt:string) {
-  return parseUscisGuidance(html,month,source,verifiedAt).choices;
-}

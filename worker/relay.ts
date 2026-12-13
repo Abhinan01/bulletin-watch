@@ -1,6 +1,6 @@
 import type { Env } from './store.ts';
 export interface Outgoing { email:string; subject:string; body:string; html:string; event:string; delivery_key:string }
-export type RelayResult = 'sent'|'quota'|'reserved'|'retry'|'uncertain';
+type RelayResult = 'sent'|'quota'|'reserved'|'retry'|'uncertain';
 export type Transport=(env:Env,message:Outgoing)=>Promise<RelayResult|void>;
 export async function sendMail(env:Env,job:Outgoing):Promise<RelayResult> {
   const payload=JSON.stringify({id:job.delivery_key,at:Date.now(),confirmation:job.event==='confirm'||job.event==='manage',

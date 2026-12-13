@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {fetchPublication} from '../worker/source.ts';
-import {parseChoices,parseUscisGuidance,mergeUscisGuidance,uscisMonthlyLink,bulletinNotes} from '../worker/guidance.ts';
+import {parseUscisGuidance,mergeUscisGuidance,uscisMonthlyLink,bulletinNotes} from '../worker/guidance.ts';
 import {retryTime} from '../worker/http.ts';
 import {selectionFacts,indexUrl,uscisUrl,type Edition,type Publication} from '../src/lib/bulletin.ts';
 import {editionFacts,eventFor} from '../src/lib/changes.ts';
@@ -12,13 +12,13 @@ const html='<h2>Adjustment of Status Filing Charts for November 2026</h2><p>For 
   '<p>For Employment-Based Preference Filings:</p><p>For all employment-based preference categories, you must use the Dates for Filing chart.</p>'+
   '<h2>Adjustment of Status Filing Charts for December 2026</h2><p>For Family-Sponsored Filings:</p><p>For all family-sponsored preference categories, you must use the Dates for Filing chart.</p>';
 test('USCIS groups and effective months are verified independently; ambiguous exceptions stay unknown',()=>{
-  const nov=parseChoices(html,'2026-11',uscisUrl,time);
+  const nov=parseUscisGuidance(html,'2026-11',uscisUrl,time).choices;
   assert.equal(nov.employment?.chart,'filing');assert.equal(nov.family?.chart,'final');
-  const dec=parseChoices(html,'2026-12',uscisUrl,time);
+  const dec=parseUscisGuidance(html,'2026-12',uscisUrl,time).choices;
   assert.equal(dec.family?.chart,'filing');assert.equal(dec.employment,undefined);
-  assert.deepEqual(parseChoices(html,'2027-01',uscisUrl,time),{});
+  assert.deepEqual(parseUscisGuidance(html,'2027-01',uscisUrl,time).choices,{});
   const ambiguity=html.replace('Final Action Dates chart.','Final Action Dates chart except in some cases.');
-  assert.equal(parseChoices(ambiguity,'2026-11',uscisUrl,time).family,undefined);
+  assert.equal(parseUscisGuidance(ambiguity,'2026-11',uscisUrl,time).choices.family,undefined);
   assert.equal(uscisMonthlyLink('<a href="/green-card/when-to-file-your-adjustment-of-status-application-for-november-2026">November 2026</a>','2026-11',uscisUrl)?.startsWith('https://www.uscis.gov/'),true);
 });
 const monthly='https://www.uscis.gov/green-card/when-to-file-your-adjustment-of-status-application-131';

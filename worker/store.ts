@@ -10,7 +10,7 @@ export interface Subscriber {
   id: number; email: string; pref_group: Group; category: string; area: string;
   manual: number; path: keyof typeof paths; confirmed_at: number | null; requested_at: number;
 }
-export const initial: Publication = seed;
+const initial: Publication = seed;
 export async function latest(db: D1Database): Promise<Publication> {
   const payload = await db.prepare('SELECT payload FROM publication WHERE id=1').first<string>('payload');
   if (!payload) return initial;
