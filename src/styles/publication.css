@@ -39,9 +39,9 @@
   --focus: #2862bc;
 }
 * { box-sizing: border-box }
-body, h1, h2, h3, p, ul, dd, fieldset, legend { margin: 0; padding: 0 }
+body, h1, h2, p, ul, dd, fieldset, legend { margin: 0; padding: 0 }
 body { font: 15px/1.48 var(--body); -webkit-font-smoothing: antialiased }
-h1, h2, h3 { line-height: 1.12 }
+h1, h2 { line-height: 1.12 }
 h2 { font-weight: 630; font-size: 25px; letter-spacing: -.03em }
 [hidden], .notice:empty, .help:empty, #signup-status:empty { display: none !important }
 .sr-only, .skip:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
@@ -306,7 +306,6 @@ input::placeholder { color: var(--dim) }
   input:not([type=checkbox],[type=radio]), select { font-size: 16px }
   .segments label { padding: 9px 5px; font-size: 13px; letter-spacing: -.015em; gap: 6px }
   .field-heading { column-gap: 8px }
-  .field-heading button { font-size: 12px }
   .lookup-actions, #signup .email-line { flex-direction: column; align-items: stretch; gap: 12px }
   #signup input { flex: auto }
   .action { width: 100%; min-height: 47px }

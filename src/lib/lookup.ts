@@ -5,7 +5,7 @@ import {
   type Edition, type Group, type Publication, type Selection
 } from './bulletin';
 import { TERMS_VERSION } from './terms';
-import { enhanceChoices } from './choices';
+import { enhanceChoices, setOptions } from './choices';
 import { priorityISO } from './priority-date';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -69,11 +69,6 @@ function updateSelection() {
   updateMailAvailability();
 }
 
-function setOptions(field: HTMLSelectElement, options: [string, string][]) {
-  const old = field.value;
-  field.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
-  if (options.some(([value]) => value === old)) field.value = old;
-}
 function updateFields() {
   const e = edition();
   setOptions(categoryField, categories(e, group).map(c => [c.id, c.id + ' — ' + c.name]));

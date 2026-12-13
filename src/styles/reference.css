@@ -28,7 +28,6 @@
 .prose .intro { font-size: 1.1rem }
 .prose :is(strong, label) { font-weight: 600 }
 .prose a { font-weight: 500 }
-.prose > a { display: inline-block; margin-top: .45rem }
 .prose p:has(time), .prose #recover-status { color: var(--dim); font-size: .94rem }
 .prose #recover-status:empty { display: none }
 .prose #action { margin-top: 1rem }

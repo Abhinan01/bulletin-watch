@@ -21,7 +21,7 @@ import Publication from '../layouts/Publication.astro';
 </form><noscript>Enable JavaScript to use your private email link.</noscript><p><a href="/">Return to bulletin lookup</a></p></article></Publication>
 <script>
   import {categories,columnFor,countries,paths,preferredEdition,type Edition,type Group,type Selection} from '../lib/bulletin';
-  import { enhanceChoices } from '../lib/choices';
+  import { enhanceChoices, setOptions } from '../lib/choices';
   const syncChoices = enhanceChoices();
   const recover=document.querySelector<HTMLFormElement>('#recover')!;
   const recoverStatus=document.querySelector<HTMLElement>('#recover-status')!;
@@ -41,21 +41,18 @@ import Publication from '../layouts/Publication.astro';
   const form=document.querySelector<HTMLFormElement>('#prefs')!;
   const field=(id:string)=>document.querySelector<HTMLSelectElement>('#pref-'+id)!;
   let edition:Edition;
-  function options(id: string, rows: string[][]) {
-    const target = field(id);
-    const previous = target.value;
-    target.replaceChildren(...rows.map(([value,label]) => new Option(label,value)));
-    if (rows.some(([value]) => value === previous)) target.value = previous;
-  }
   const group=()=>field('group').value as Group;
   let lastCountry = '';
   function areas() {
     const columns=new Set([...edition[group()].final.columns,...edition[group()].filing.columns]);
     const manual = field('mode').value === 'column';
     document.getElementById('pref-area-label')!.textContent = manual ? 'Official chart column' : 'Country or area';
-    options('area',manual?[...columns].map(c=>[c,c]):[...countries].sort((a,b)=>a[1].localeCompare(b[1])));
+    setOptions(field('area'), manual ? [...columns].map(c => [c, c]) : [...countries].sort((a,b) => a[1].localeCompare(b[1])));
   }
-  function categoryOptions() { options('category',categories(edition,group()).map(c=>[c.id,c.id+' — '+c.name]));areas(); }
+  function categoryOptions() {
+    setOptions(field('category'), categories(edition, group()).map(c => [c.id, c.id + ' — ' + c.name]));
+    areas();
+  }
   field('group').onchange = () => {
     const area = field('area').value;
     categoryOptions();
@@ -83,7 +80,7 @@ import Publication from '../layouts/Publication.astro';
       const {editions}=await sources.json() as {editions:Edition[]};
       if(token!==opened || action!=='preferences')return;
       edition=preferredEdition(editions);
-      options('path',Object.entries(paths));
+      setOptions(field('path'), Object.entries(paths));
       field('group').value=selected.pref_group;field('mode').value=selected.manual?'column':'country';
       lastCountry = selected.manual ? '' : selected.area;
       categoryOptions();field('area').value=selected.area;field('category').value=selected.category;field('path').value=selected.path;

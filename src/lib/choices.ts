@@ -1,3 +1,10 @@
+// Keep the existing choice when the new category or column list still contains it.
+export function setOptions(field: HTMLSelectElement, options: [string, string][]) {
+  const old = field.value;
+  field.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
+  if (options.some(([value]) => value === old)) field.value = old;
+}
+
 // Native selects remain the data source for the lookup and preference forms.
 // The visible controls use the same listbox and focus treatment as country search.
 export function enhanceChoices() {
