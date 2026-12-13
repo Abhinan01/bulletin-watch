@@ -22,6 +22,10 @@ try {
         'final action dates', '17 june 2024', '1 july 2024', '1 may 2024', '14 days']) {
         assert(text.includes(detail), size + ' missing ' + detail);
       }
+      const marker = page.locator('.charts th .uscis-marker:visible');
+      assert.equal(await marker.count(), 1, size);
+      assert.match(await marker.locator('..').innerText(), /Dates for Filing\s*→ Your Filing Chart/, size);
+      assert.equal(await page.locator('.guide').innerText(), 'For EB-2 in July 2030, USCIS uses Dates for Filing. Your cutoff is 1 July 2024.', size);
       for (const href of ['https://travel.state.gov/', 'https://www.uscis.gov/', '#preferences/', '#unsubscribe/']) {
         assert(await page.locator('a[href*="' + href + '"]:visible').count(), size + ' missing link ' + href);
       }

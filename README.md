@@ -25,7 +25,7 @@ Look up both cutoff dates in the U.S. Visa Bulletin for your visa category and c
 
 If the chart lists a date, your priority date must be **earlier** than that date. An exact match does not count. **Current (C)** means there is no date cutoff for that entry. **Unavailable (U)** means no visa numbers are available for that entry.
 
-For adjustment of status, the result includes the chart USCIS selected for your group and month, plus the cutoff for your row, when verified. For consular processing, follow the instructions the National Visa Center sends you.
+For adjustment of status, look for **Your Filing Chart** in the results and email. We mark the row once we verify which chart USCIS uses for your category that month and what it lists for your selection. For consular processing, follow the instructions the National Visa Center sends you.
 
 ## Follow your selection by email
 

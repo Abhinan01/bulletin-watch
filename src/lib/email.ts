@@ -1,4 +1,4 @@
-import { category, chartNames, countries, groups, isoCutoff, monthName, paths, selectionFacts, uscisUrl, type Edition, type Selection } from './bulletin.ts';
+import { category, chartNames, countries, filingChartLabel, isoCutoff, monthName, paths, selectionFacts, uscisUrl, type Edition, type Selection } from './bulletin.ts';
 import { chartTable, details, emailLayout, emailLink, escapeHtml, independence, title } from './mail-layout.ts';
 import { eventFor } from './changes.ts';
 
@@ -8,6 +8,19 @@ export function fullDate(raw?:string) {
   const iso=raw && isoCutoff(raw);
   return iso ? new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(iso)) : 'Not verified';
 }
+
+// Use the chart after applying any category or cutoff exception for this edition.
+export function uscisGuide(month: string, category: string, facts: ReturnType<typeof selectionFacts>) {
+  if (!facts.kind) return;
+  const status = facts.cutoff === 'C' || facts.cutoff === 'U';
+  const verified = status || !!(facts.cutoff && isoCutoff(facts.cutoff));
+  const choice = 'For ' + category + ' in ' + month + ', USCIS ' +
+    (facts.finalException ? 'also allows ' : 'uses ') + chartNames[facts.kind] + '.';
+  const entry = !verified ? 'We could not verify your cutoff.'
+    : (status ? 'Your entry is ' : 'Your cutoff is ') + fullDate(facts.cutoff) + '.';
+  return { choice, entry, marked: verified ? facts.kind : undefined };
+}
+
 export function movement(before?:string,after?:string) {
   if (!before || !after) return 'Comparison unavailable';
   if (before===after) return 'No change';
@@ -61,7 +74,7 @@ export function renderAlert({edition:e,original,prior,selection:s,origin,token,c
   let summary='In the new '+month+' Visa Bulletin for '+selectionLabel+', ';
   if(correction) summary='In the corrected '+month+' Visa Bulletin for '+selectionLabel+', ';
   else if(followup) {
-    if(facts.kind) summary='USCIS confirmed '+decision+' for '+selectionLabel+' in '+month;
+    if(facts.kind) summary=(facts.finalException?'USCIS also allows ':'USCIS confirmed ')+decision+' for '+selectionLabel+' in '+month;
     else if(pending) summary='USCIS reported that its '+month+' filing chart is pending for '+selectionLabel;
     else summary='We could not verify the '+month+' USCIS chart choice for '+selectionLabel;
     summary+=', and ';
@@ -75,16 +88,14 @@ export function renderAlert({edition:e,original,prior,selection:s,origin,token,c
     ['Official chart column',facts.filing.column===facts.final.column?facts.final.column ?? 'Not verified':'Filing: '+(facts.filing.column ?? 'Not verified')+' · Final action: '+(facts.final.column ?? 'Not verified')],
     ['Processing path',paths[s.path]]
   ];
+  const guide = uscisGuide(month, s.category, facts);
   const guidance=s.path==='adjustment'
-    ? facts.kind
-      ? 'USCIS filing chart for '+month+': '+decision+' · Your category cutoff: '+fullDate(facts.cutoff)+'.'
+    ? guide
+      ? guide.choice + ' ' + guide.entry
       : pending ? 'USCIS has not yet confirmed which chart applies for this month.' : 'We could not verify the USCIS chart choice.'
     : s.path==='consular'
       ? 'The State Department’s Dates for Filing chart shows when the National Visa Center (NVC) may request documents. Follow the NVC instructions sent for your case. The Final Action Dates chart shows when visa numbers may be available.'
       : 'The Dates for Filing chart covers the filing or document stage. The Final Action Dates chart shows when visa numbers may be available.';
-  const why=s.path==='adjustment' && facts.kind
-    ? 'USCIS selects a filing chart each month for '+groups[s.pref_group].toLowerCase()+' cases.'
-    : '';
   const cutoffKey = 'Your priority date must be strictly earlier than a dated cutoff. An exact match does not count. C means Current (no date cutoff). U means Unavailable (no visa numbers for this entry).';
   const notes = [facts.exception, ...(facts.notes ?? ['We could not verify the State Department’s notes for this row.'])].filter(Boolean);
   const sources = [
@@ -100,25 +111,23 @@ export function renderAlert({edition:e,original,prior,selection:s,origin,token,c
   const linkNotice = 'These private links expire after 90 days. To request a new one, select “Manage alerts” on Bulletin Watch.';
   const table = comparison && rows.some(row => row[1] !== 'Not verified') ? [headings, ...rows]
     : [['Chart', month], ...rows.map(row => [row[0], row[2]])];
+  const markedChart = guide?.marked && chartNames[guide.marked];
+  const textTable = table.map(([chart, ...cells]) =>
+    [chart === markedChart ? chart + ' [' + filingChartLabel + ']' : chart, ...cells].join(' | ')
+  ).join('\n');
   const heading = correction ? month + ' bulletin correction' : followup ? month + ' USCIS chart update' : month + ' Visa Bulletin';
   const label = example ? 'EXAMPLE DATA · Bulletin Watch' : 'Bulletin Watch';
   const body = [label, heading, sentence, info.map(pair => pair.join(': ')).join('\n'),
-    table.map(row => row.join(' | ')).join('\n'), guidance, why, ...notes, cutoffKey,
+    textTable, guidance, ...notes, cutoffKey,
     sources.map(([name,url,time]) => name + (time ? ' · Checked ' + time : '') + '\n' + url).join('\n'),
     links.map(pair => pair.join(': ')).join('\n'), linkNotice, independence].filter(Boolean).join('\n\n');
 
-  const chartLine = facts.kind && s.path === 'adjustment'
-    ? '<span>USCIS filing chart for ' + escapeHtml(month) + ': </span><span style="white-space:nowrap">' +
-      escapeHtml(decision) + '</span><span class="separator"> · </span><span class="cutoff" style="display:inline-block">Your category cutoff: ' +
-      escapeHtml(fullDate(facts.cutoff)) + '</span>'
-    : escapeHtml(guidance);
   const content = `${title(heading)}
 <p class="summary" style="margin:0 0 18px;font-size:17px;line-height:26px">${escapeHtml(sentence)}</p>
 ${details(info)}
-${chartTable(table)}
+${chartTable(table, markedChart)}
 <div class="guide wash" style="padding:13px 16px;border-left:3px solid #1d56ca;background-color:#edf3ff;font-size:15px;line-height:22px">
-<strong class="accent" style="color:#114ecb;font-size:${why ? '14px' : '15px'}">${chartLine}</strong>
-${why ? '<p style="margin:6px 0 0">' + escapeHtml(why) + '</p>' : ''}</div>
+<strong class="accent" style="color:#114ecb">${escapeHtml(guidance)}</strong></div>
 ${notes.map(note => '<p style="margin:12px 0 0;font-size:15px">' + escapeHtml(note) + '</p>').join('')}
 <p class="muted" style="margin:16px 0 0;color:#506078;font-size:14px;line-height:21px">${escapeHtml(cutoffKey)}</p>`;
   const footer = `<table width="100%" role="presentation" cellpadding="0" cellspacing="0" style="font-size:14px;line-height:22px">

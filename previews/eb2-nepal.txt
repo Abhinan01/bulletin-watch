@@ -12,12 +12,10 @@ Official chart column: All Chargeability Areas Except Those Listed
 Processing path: Adjustment of status with USCIS
 
 Chart | June 2030 | July 2030 | Change
-Dates for Filing | 17 June 2024 | 1 July 2024 | Moved forward 14 days
+Dates for Filing [Your Filing Chart] | 17 June 2024 | 1 July 2024 | Moved forward 14 days
 Final Action Dates | 1 May 2024 | 1 May 2024 | No change
 
-USCIS filing chart for July 2030: Dates for Filing · Your category cutoff: 1 July 2024.
-
-USCIS selects a filing chart each month for employment-based cases.
+For EB-2 in July 2030, USCIS uses Dates for Filing. Your cutoff is 1 July 2024.
 
 Your priority date must be strictly earlier than a dated cutoff. An exact match does not count. C means Current (no date cutoff). U means Unavailable (no visa numbers for this entry).
 

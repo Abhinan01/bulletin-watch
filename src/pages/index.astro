@@ -5,7 +5,7 @@ import Icon from '../components/Icon.astro';
 import Choice from '../components/Choice.astro';
 import PriorityDate from '../components/PriorityDate.astro';
 import seed from '../data/verified.json';
-import { categories, chartNames, checkTime, currentMonth, groups, monthName, paths } from '../lib/bulletin';
+import { categories, chartNames, checkTime, currentMonth, filingChartLabel, groups, monthName, paths } from '../lib/bulletin';
 const e = seed.editions.find(e => e.month === currentMonth()) ?? seed.editions.at(-1)!;
 const checkedAt = e.verifiedAt ?? seed.checkedAt;
 ---
@@ -102,7 +102,11 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
     <tbody>
       {(['filing','final'] as const).map(kind =>
         <tr>
-          <th scope="row">{chartNames[kind]}<span class="comparison" id={kind+'-compare'}></span></th>
+          <th scope="row">
+            {chartNames[kind]}
+            <span hidden class="uscis-marker" id={kind+'-marker'}>{filingChartLabel}</span>
+            <span class="comparison" id={kind+'-compare'}></span>
+          </th>
           <td class="prior" id={kind+'-prior'}></td>
           <td class="selected" id={kind}></td>
           <td class="movement" id={kind+'-movement'}></td>

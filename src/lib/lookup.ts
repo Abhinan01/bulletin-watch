@@ -1,6 +1,6 @@
 import seed from '../data/verified.json';
-import { selectionFacts, chartNames, categories, checkTime, columnFor, compareDate, countries, currentMonth, editionStatus, monthName, normalize, uscisUrl } from './bulletin';
-import { fullDate, movement } from './email';
+import { selectionFacts, categories, checkTime, columnFor, compareDate, countries, currentMonth, editionStatus, monthName, normalize, uscisUrl } from './bulletin';
+import { fullDate, movement, uscisGuide } from './email';
 import { previousMonth } from './publication-update';
 import type { Edition, Group, Publication, Selection } from './bulletin';
 import { TERMS_VERSION } from './terms';
@@ -92,6 +92,7 @@ function renderRow() {
   const prior = publication.editions.find(b => b.month === priorMonth)
     ?? (publication.priorEdition?.month === priorMonth ? publication.priorEdition : undefined);
   const before = prior && selectionFacts(prior, s);
+  const guide = uscisGuide(monthName(month), s.category, facts);
   const table = el('cutoffs');
   table.classList.toggle('compare', !!before);
   for (const cell of table.querySelectorAll<HTMLElement>('.prior, .movement')) cell.hidden = !before;
@@ -99,6 +100,7 @@ function renderRow() {
   el('selected-heading').textContent = monthName(month);
   for (const kind of ['filing', 'final'] as const) {
     const value = facts[kind].value;
+    el(kind + '-marker').hidden = guide?.marked !== kind;
     el(kind).textContent = fullDate(value);
     el(kind).dataset.period = monthName(month);
     el(kind + '-compare').textContent = compareDate(value, priorityISO(input('priority').value));
@@ -115,11 +117,11 @@ function renderRow() {
   const note = el('path-note');
   const details: string[] = [];
   if (path === 'adjustment') {
-    if (facts.kind && facts.decision) {
+    if (guide && facts.decision) {
       const label = document.createElement('strong');
-      label.textContent = 'USCIS filing chart';
+      label.textContent = guide.choice;
       const value = document.createElement('span');
-      value.textContent = chartNames[facts.kind] + ' · ' + fullDate(facts.cutoff);
+      value.textContent = guide.entry;
       note.replaceChildren(label, value);
       if (facts.decision.verifiedAt !== e.verifiedAt) {
         details.push('USCIS chart verified ' + checkTime(facts.decision.verifiedAt) + '.');

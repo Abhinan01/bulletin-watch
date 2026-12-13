@@ -99,6 +99,7 @@ export function checkTime(time: string) {
 }
 
 export const chartNames = { filing:'Dates for Filing', final:'Final Action Dates' };
+export const filingChartLabel = 'Your Filing Chart';
 export interface Selection { pref_group: Group; category: string; area: string; manual: number; path: keyof typeof paths }
 export function selectionFacts(e: Edition, s: Selection) {
   const chart = e[s.pref_group];
@@ -108,11 +109,15 @@ export function selectionFacts(e: Edition, s: Selection) {
   let kind = decision?.overrides?.[s.category] ?? decision?.chart;
   let exception = '';
   if (decision?.overrides?.[s.category]) exception = 'USCIS specifies ' + chartNames[kind!] + ' for ' + s.category + '.';
-  if (decision?.currentOrLaterFinal && kind === 'filing' && final.value && filing.value &&
-      (final.value === 'C' || (isoCutoff(final.value) ?? '') > (isoCutoff(filing.value) ?? '') && filing.value !== 'C')) {
+  // A status such as U has no date to compare. Only compare two dated cutoffs.
+  const finalDate = final.value && isoCutoff(final.value);
+  const filingDate = filing.value && isoCutoff(filing.value);
+  const finalException = !!(decision?.currentOrLaterFinal && kind === 'filing' && filing.value &&
+    (final.value === 'C' || (finalDate && filingDate && finalDate > filingDate)));
+  if (finalException) {
     kind = 'final';
     exception = 'USCIS’s current or later Final Action Dates exception applies to this row.';
   }
   const notes = e.notes?.filter(n => n.category === s.category && (!n.column || n.column === final.column)).map(n => n.text);
-  return {filing,final,kind,exception,notes,decision,cutoff:kind === 'final' ? final.value : kind === 'filing' ? filing.value : undefined};
+  return {filing,final,kind,exception,finalException,notes,decision,cutoff:kind === 'final' ? final.value : kind === 'filing' ? filing.value : undefined};
 }

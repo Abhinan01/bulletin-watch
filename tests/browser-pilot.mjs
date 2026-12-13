@@ -207,6 +207,40 @@ try {
   assert.equal(await rollover.locator('#official').getAttribute('href'), february.source);
   await rollover.close();
 
+  // Only the verified chart for this month, group and category gets a marker.
+  const aos = await browser.newPage();
+  const verification = { source: 'https://www.uscis.gov/visabulletininfo', verifiedAt: checkedAt };
+  const family = { ...verification, chart: 'filing', overrides: { F2A: 'final' } };
+  const editions = [
+    { ...december, uscis: { family } },
+    { ...january, uscis: {}, uscisPending: { family: verification } }
+  ];
+  await aos.clock.setFixedTime(new Date(checkedAt));
+  await aos.route('**/api/bulletins', route => route.fulfill({ json: { checkedAt, editions } }));
+  await open(aos);
+  await aos.locator('#terms').check();
+  const checkMarker = async chart => {
+    await aos.locator('#lookup-button').click();
+    await aos.locator('#row-preview').waitFor();
+    const markers = aos.locator('#cutoffs th .uscis-marker:visible');
+    assert.equal(await markers.count(), chart ? 1 : 0);
+    if (chart) {
+      const row = aos.locator('#cutoffs tr:has(#' + chart + ')');
+      assert.deepEqual(await row.locator('th .uscis-marker:visible').allTextContents(), ['Your Filing Chart']);
+    }
+  };
+  await choose(aos, 'path', 'adjustment');
+  await checkMarker('filing');
+  await choose(aos, 'category', 'F2A');
+  await checkMarker('final');
+  await choose(aos, 'path', 'tracking');
+  await checkMarker();
+  await choose(aos, 'path', 'adjustment');
+  await checkMarker('final');
+  await aos.locator('#upcoming').click();
+  await checkMarker();
+  await aos.close();
+
   // Accept test signup requests locally; no address or message is forwarded to the Worker or relay.
   const signup = await browser.newPage();
   const submitted = [];

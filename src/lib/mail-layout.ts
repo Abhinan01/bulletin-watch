@@ -1,3 +1,5 @@
+import { filingChartLabel } from './bulletin.ts';
+
 // Keep the layout readable with only inline styles. Responsive and dark styles
 // enhance the same content where the recipient's email client supports them.
 export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => ({
@@ -18,6 +20,7 @@ const css = `
     .charts, .charts tbody, .charts tr { display:block !important; width:100% !important }
     .chart-name, .chart-change { display:block !important; width:auto !important; border:0 !important }
     .chart-name { padding:14px 0 8px !important; font-size:16px !important }
+    .uscis-marker { display:inline-block !important; margin:0 0 0 10px !important }
     .chart-change { padding:7px 0 12px !important; border-bottom:1px solid #d1d9e5 !important }
     .chart-date { display:inline-block !important; width:50% !important; padding:8px !important;
       border:0 !important; box-sizing:border-box !important; font-size:16px !important }
@@ -25,8 +28,6 @@ const css = `
     .period { display:block !important; font-size:13px !important; line-height:18px !important; margin-bottom:2px !important }
     .verified { display:block !important; width:auto !important; text-align:left !important }
     .stamp { padding-bottom:8px !important }
-    .cutoff { display:block !important }
-    .separator { display:none !important }
   }
   @media (prefers-color-scheme:dark) {
     .page { background-color:#0c1016 !important }
@@ -86,7 +87,7 @@ export function details(pairs: string[][]) {
   ).join('')}</table>`;
 }
 
-export function chartTable([head, ...rows]: string[][]) {
+export function chartTable([head, ...rows]: string[][], markedChart?: string) {
   const single = head.length === 2;
   const cells = (row: string[], header = false) => row.map((text,i) => {
     const name = i === 0, movement = !single && i === 3, current = i === (single ? 1 : 2);
@@ -104,7 +105,10 @@ export function chartTable([head, ...rows]: string[][]) {
     // keep the original and corrected dates aligned on narrow screens.
     const period = !header && !name && !movement
       ? `<span class="period" style="display:none;mso-hide:all;font-weight:normal">${escapeHtml(head[i].split(' · ')[0])}</span>` : '';
-    return `<${tag}${scope} class="${position} ${color} line${single ? ' single' : ''}" style="${style}">${period}${escapeHtml(text)}</${tag}>`;
+    const marker = name && !header && text === markedChart
+      ? `<span class="uscis-marker accent" style="display:block;margin-top:2px;color:#114ecb;font-size:13px;line-height:18px"><span aria-hidden="true">→ </span>${escapeHtml(filingChartLabel)}</span>`
+      : '';
+    return `<${tag}${scope} class="${position} ${color} line${single ? ' single' : ''}" style="${style}">${period}${escapeHtml(text)}${marker}</${tag}>`;
   }).join('');
   return `<table class="charts line" width="100%" cellpadding="0" cellspacing="0" aria-label="Visa Bulletin cutoffs" style="margin:16px 0;border-collapse:collapse;border-top:2px solid #102955;font-variant-numeric:tabular-nums">
 <thead class="chart-head"><tr>${cells(head,true)}</tr></thead>

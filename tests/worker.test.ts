@@ -216,7 +216,8 @@ test('fixture inbox receives unchanged month, targeted correction and delayed US
   const updates=inbox.messages.filter(m=>m.event==='revision-3');
   assert.equal(updates.length,1);
   assert.equal(updates[0].email,'reader1@example.invalid');
-  assert.match(updates[0].html,/Your category cutoff:/);
+  assert.match(updates[0].html,/Your Filing Chart/);
+  assert.match(updates[0].body,/Dates for Filing \[Your Filing Chart\]/);
   assert.match(updates[0].body,/Final Action Dates/);
   assert.equal(db.prepare("SELECT count(*) n FROM subscriptions WHERE email='reader0@example.invalid'").get()?.n,0);
   db.close();
