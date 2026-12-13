@@ -1,8 +1,8 @@
 import { renderAlert } from '../src/lib/email.ts';
 import { eventFor } from '../src/lib/changes.ts';
-import { archiveQuery, previousMonth, publicationWrites } from '../src/lib/publication-update.ts';
+import { archiveQuery, publicationWrites } from '../src/lib/publication-update.ts';
 import seed from '../src/data/verified.json' with { type: 'json' };
-import { currentMonth, isoCutoff, paths } from '../src/lib/bulletin.ts';
+import { currentMonth, isoCutoff, paths, previousMonth } from '../src/lib/bulletin.ts';
 import { mergeUscisGuidance } from './guidance.ts';
 import type { Edition, Group, Publication } from '../src/lib/bulletin.ts';
 export interface Env extends Cloudflare.Env { MAILAPP_SECRET?: string; MAILAPP_URL?: string }

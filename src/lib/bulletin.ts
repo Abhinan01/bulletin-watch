@@ -71,29 +71,29 @@ export function isoCutoff(raw: string) {
   const d = new Date(iso + 'T00:00:00Z');
   return Number.isFinite(d.getTime()) && d.toISOString().startsWith(iso) ? iso : undefined;
 }
-export function displayCutoff(raw?: string) {
-  if (raw === 'C') return 'Current';
-  if (raw === 'U') return 'Unavailable';
-  const iso = raw && isoCutoff(raw);
-  return iso ? new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(iso)) : 'No matching row';
-}
 export function compareDate(raw: string | undefined, priority: string) {
   if (!priority || !raw) return '';
   if (raw === 'C') return 'Current for all priority dates.';
   if (raw === 'U') return 'Unavailable for all priority dates.';
   return priority < isoCutoff(raw)! ? 'Your date is earlier than this cutoff.' : 'Your date is on or after this cutoff.';
 }
-export function monthName(month: string, short = false) {
-  return new Intl.DateTimeFormat('en-US', { month: short ? 'short' : 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(month + '-01T12:00:00Z'));
+export function monthName(month: string) {
+  return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(month + '-01T12:00:00Z'));
 }
 export function currentMonth(now = new Date()) {
   const parts = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: '2-digit', timeZone: 'America/New_York' }).formatToParts(now);
   return parts.find(p => p.type === 'year')!.value + '-' + parts.find(p => p.type === 'month')!.value;
 }
-export function editionStatus(month: string) {
+export function preferredEdition(editions: Edition[]) {
   const today = currentMonth();
-  return month === today ? 'Current' : month > today ? 'Upcoming' : 'Archived';
+  return editions.find(e => e.month === today) ?? editions.at(-1)!;
 }
+export function previousMonth(month:string) {
+  const date=new Date(month+'-01T12:00:00Z');
+  date.setUTCMonth(date.getUTCMonth()-1);
+  return date.toISOString().slice(0,7);
+}
+
 export function checkTime(time: string) {
   return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/New_York', timeZoneName: 'short' }).format(new Date(time));
 }
@@ -120,4 +120,34 @@ export function selectionFacts(e: Edition, s: Selection) {
   }
   const notes = e.notes?.filter(n => n.category === s.category && (!n.column || n.column === final.column)).map(n => n.text);
   return {filing,final,kind,exception,finalException,notes,decision,cutoff:kind === 'final' ? final.value : kind === 'filing' ? filing.value : undefined};
+}
+
+export function fullDate(raw?:string) {
+  if (raw==='C') return 'Current';
+  if (raw==='U') return 'Unavailable';
+  const iso=raw && isoCutoff(raw);
+  return iso ? new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(iso)) : 'Not verified';
+}
+
+// Use the chart after applying any category or cutoff exception for this edition.
+export function uscisGuide(month: string, category: string, facts: ReturnType<typeof selectionFacts>) {
+  if (!facts.kind) return;
+  const status = facts.cutoff === 'C' || facts.cutoff === 'U';
+  const verified = status || !!(facts.cutoff && isoCutoff(facts.cutoff));
+  const choice = 'For ' + category + ' in ' + month + ', USCIS ' +
+    (facts.finalException ? 'also allows ' : 'uses ') + chartNames[facts.kind] + '.';
+  const entry = !verified ? 'We could not verify your cutoff.'
+    : (status ? 'Your entry is ' : 'Your cutoff is ') + fullDate(facts.cutoff) + '.';
+  return { choice, entry, marked: verified ? facts.kind : undefined };
+}
+
+export function movement(before?:string,after?:string) {
+  if (!before || !after) return 'Comparison unavailable';
+  if (before===after) return 'No change';
+  if (after==='C') return 'Became current';
+  if (after==='U') return 'Became unavailable';
+  if (before==='U') return 'Became available with a cutoff';
+  if (before==='C') return 'Changed from current to a cutoff';
+  const days=(Date.parse(isoCutoff(after)!)-Date.parse(isoCutoff(before)!))/86400000;
+  return 'Moved '+(days>0?'forward ':'back ')+Math.abs(days)+(Math.abs(days)===1?' day':' days');
 }

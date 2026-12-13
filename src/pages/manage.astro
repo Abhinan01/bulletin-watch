@@ -20,7 +20,7 @@ import Publication from '../layouts/Publication.astro';
   <button type="button" id="remove-all">Delete all my subscriptions</button><button hidden type="button" id="confirm-delete">Confirm permanent deletion</button>
 </form><noscript>Enable JavaScript to use your private email link.</noscript><p><a href="/">Return to bulletin lookup</a></p></article></Publication>
 <script>
-  import {categories,columnFor,countries,currentMonth,paths,type Edition,type Group,type Selection} from '../lib/bulletin';
+  import {categories,columnFor,countries,paths,preferredEdition,type Edition,type Group,type Selection} from '../lib/bulletin';
   import { enhanceChoices } from '../lib/choices';
   const syncChoices = enhanceChoices();
   const recover=document.querySelector<HTMLFormElement>('#recover')!;
@@ -82,7 +82,7 @@ import Publication from '../layouts/Publication.astro';
       const selected=await response.json() as Selection;
       const {editions}=await sources.json() as {editions:Edition[]};
       if(token!==opened || action!=='preferences')return;
-      edition=editions.find(e=>e.month===currentMonth()) ?? editions.at(-1)!;
+      edition=preferredEdition(editions);
       options('path',Object.entries(paths));
       field('group').value=selected.pref_group;field('mode').value=selected.manual?'column':'country';
       lastCountry = selected.manual ? '' : selected.area;

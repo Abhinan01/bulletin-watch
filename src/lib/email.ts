@@ -1,37 +1,8 @@
-import { category, chartNames, countries, filingChartLabel, isoCutoff, monthName, paths, selectionFacts, uscisUrl, type Edition, type Selection } from './bulletin.ts';
+import { category, chartNames, countries, filingChartLabel, fullDate, monthName, movement, paths, previousMonth, selectionFacts, uscisGuide, uscisUrl, type Edition, type Selection } from './bulletin.ts';
 import { chartTable, details, emailLayout, emailLink, escapeHtml, independence, title } from './mail-layout.ts';
 import { eventFor } from './changes.ts';
 
-export function fullDate(raw?:string) {
-  if (raw==='C') return 'Current';
-  if (raw==='U') return 'Unavailable';
-  const iso=raw && isoCutoff(raw);
-  return iso ? new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(iso)) : 'Not verified';
-}
-
-// Use the chart after applying any category or cutoff exception for this edition.
-export function uscisGuide(month: string, category: string, facts: ReturnType<typeof selectionFacts>) {
-  if (!facts.kind) return;
-  const status = facts.cutoff === 'C' || facts.cutoff === 'U';
-  const verified = status || !!(facts.cutoff && isoCutoff(facts.cutoff));
-  const choice = 'For ' + category + ' in ' + month + ', USCIS ' +
-    (facts.finalException ? 'also allows ' : 'uses ') + chartNames[facts.kind] + '.';
-  const entry = !verified ? 'We could not verify your cutoff.'
-    : (status ? 'Your entry is ' : 'Your cutoff is ') + fullDate(facts.cutoff) + '.';
-  return { choice, entry, marked: verified ? facts.kind : undefined };
-}
-
-export function movement(before?:string,after?:string) {
-  if (!before || !after) return 'Comparison unavailable';
-  if (before===after) return 'No change';
-  if (after==='C') return 'Became current';
-  if (after==='U') return 'Became unavailable';
-  if (before==='U') return 'Became available with a cutoff';
-  if (before==='C') return 'Changed from current to a cutoff';
-  const days=(Date.parse(isoCutoff(after)!)-Date.parse(isoCutoff(before)!))/86400000;
-  return 'Moved '+(days>0?'forward ':'back ')+Math.abs(days)+(Math.abs(days)===1?' day':' days');
-}
-export interface AlertInput {
+interface AlertInput {
   edition:Edition; original?:Edition; prior?:Edition; selection:Selection; origin:string; token:string; checkedAt:string; example?:boolean;
 }
 const verifiedTime = (iso: string) => new Date(iso).toUTCString().slice(5,22) + ' UTC';
@@ -48,7 +19,7 @@ export function renderAlert({edition:e,original,prior,selection:s,origin,token,c
   const prefix=correction?'Correction · ':followup?'USCIS chart update · ':'';
   const subject=(example?'[Example] ':'')+prefix+month+' Visa Bulletin | '+s.category+' | '+country;
   const rows=(['filing','final'] as const).map(k=>[chartNames[k],fullDate(previous?.[k].value),fullDate(facts[k].value),movement(previous?.[k].value,facts[k].value)]);
-  const prevMonthName=monthName(new Date(Date.UTC(+e.month.slice(0,4),+e.month.slice(5)-2,1)).toISOString().slice(0,7));
+  const prevMonthName=monthName(previousMonth(e.month));
   const bothUnchanged=rows.every(r=>r[3]==='No change');
   let changes:string;
   if (!previous) changes='we could not verify the previous month’s cutoffs';

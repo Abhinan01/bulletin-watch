@@ -1,11 +1,6 @@
 import { editionFacts } from './changes.ts';
-import type { Edition, Publication } from './bulletin.ts';
+import { previousMonth, type Edition, type Publication } from './bulletin.ts';
 export interface Write { sql:string; values:(string|number|null)[] }
-export function previousMonth(month:string) {
-  const date=new Date(month+'-01T12:00:00Z');
-  date.setUTCMonth(date.getUTCMonth()-1);
-  return date.toISOString().slice(0,7);
-}
 
 export function archiveQuery(editions:Edition[]) {
   const months=[...new Set(editions.flatMap(e=>[e.month,previousMonth(e.month)]))];

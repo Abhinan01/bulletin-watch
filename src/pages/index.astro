@@ -5,8 +5,8 @@ import Icon from '../components/Icon.astro';
 import Choice from '../components/Choice.astro';
 import PriorityDate from '../components/PriorityDate.astro';
 import seed from '../data/verified.json';
-import { categories, chartNames, checkTime, currentMonth, filingChartLabel, groups, monthName, paths } from '../lib/bulletin';
-const e = seed.editions.find(e => e.month === currentMonth()) ?? seed.editions.at(-1)!;
+import { categories, chartNames, checkTime, filingChartLabel, groups, monthName, paths, preferredEdition } from '../lib/bulletin';
+const e = preferredEdition(seed.editions);
 const checkedAt = e.verifiedAt ?? seed.checkedAt;
 ---
 <Publication title="Visa bulletin lookup" active="Bulletin lookup">

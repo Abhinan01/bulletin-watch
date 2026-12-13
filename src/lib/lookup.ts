@@ -1,8 +1,9 @@
 import seed from '../data/verified.json';
-import { selectionFacts, categories, checkTime, columnFor, compareDate, countries, currentMonth, editionStatus, monthName, normalize, uscisUrl } from './bulletin';
-import { fullDate, movement, uscisGuide } from './email';
-import { previousMonth } from './publication-update';
-import type { Edition, Group, Publication, Selection } from './bulletin';
+import {
+  categories, checkTime, columnFor, compareDate, countries, currentMonth, fullDate,
+  monthName, movement, normalize, preferredEdition, previousMonth, selectionFacts, uscisGuide, uscisUrl,
+  type Edition, type Group, type Publication, type Selection
+} from './bulletin';
 import { TERMS_VERSION } from './terms';
 import { enhanceChoices } from './choices';
 import { priorityISO } from './priority-date';
@@ -13,10 +14,7 @@ const input = (id: string) => el<HTMLInputElement>(id);
 type PublicBulletins = Publication & { priorEdition?: Edition; emailEnabled?: boolean };
 let publication: PublicBulletins = seed;
 let emailEnabled = false;
-function preferredMonth() {
-  return publication.editions.find(b => b.month === currentMonth())?.month ?? publication.editions.at(-1)!.month;
-}
-let month = preferredMonth();
+let month = preferredEdition(publication.editions).month;
 const edition = () => publication.editions.find(e => e.month === month)!;
 let group: Group = 'family';
 let area = 'NP';
@@ -56,7 +54,7 @@ function columnLabel(filing?: string, final?: string) {
 }
 
 function updateMailAvailability() {
-  const archived = editionStatus(month) === 'Archived';
+  const archived = month < currentMonth();
   signupButton.disabled = !emailEnabled || signupInProgress || archived;
   el('email-availability').textContent = archived ? 'Email signup will reopen when a current or upcoming bulletin is available.' : mailStatus;
 }
@@ -92,19 +90,20 @@ function renderRow() {
   const prior = publication.editions.find(b => b.month === priorMonth)
     ?? (publication.priorEdition?.month === priorMonth ? publication.priorEdition : undefined);
   const before = prior && selectionFacts(prior, s);
-  const guide = uscisGuide(monthName(month), s.category, facts);
+  const selectedLabel = monthName(month), priorLabel = monthName(priorMonth);
+  const guide = uscisGuide(selectedLabel, s.category, facts);
   const table = el('cutoffs');
   table.classList.toggle('compare', !!before);
   for (const cell of table.querySelectorAll<HTMLElement>('.prior, .movement')) cell.hidden = !before;
-  el('prior-heading').textContent = monthName(priorMonth);
-  el('selected-heading').textContent = monthName(month);
+  el('prior-heading').textContent = priorLabel;
+  el('selected-heading').textContent = selectedLabel;
   for (const kind of ['filing', 'final'] as const) {
     const value = facts[kind].value;
     el(kind + '-marker').hidden = guide?.marked !== kind;
     el(kind).textContent = fullDate(value);
-    el(kind).dataset.period = monthName(month);
+    el(kind).dataset.period = selectedLabel;
     el(kind + '-compare').textContent = compareDate(value, priorityISO(input('priority').value));
-    el(kind + '-prior').dataset.period = monthName(priorMonth);
+    el(kind + '-prior').dataset.period = priorLabel;
     el(kind + '-prior').textContent = before ? fullDate(before[kind].value) : '';
     el(kind + '-movement').textContent = before ? movement(before[kind].value, value) : '';
   }
@@ -112,7 +111,7 @@ function renderRow() {
   el('official-column').textContent = manual ? 'Manual chart column' : columns ?? 'No matching column';
   el('row-category').textContent = s.category;
   el('row-area').textContent = manual ? s.area : countries.get(s.area)!;
-  el('preview-month').textContent = monthName(month);
+  el('preview-month').textContent = selectedLabel;
   const path = s.path;
   const note = el('path-note');
   const details: string[] = [];
@@ -344,7 +343,7 @@ fetch('/api/bulletins').then(async res => {
       (JSON.stringify(latest.editions) !== JSON.stringify(publication.editions) || latest.priorEdition)) {
     invalidateRow('Updated bulletin data is available. Look up your row again.');
     const previous = month; publication = latest;
-    month = editionPicked && latest.editions.some(e => e.month === previous) ? previous : preferredMonth();
+    month = editionPicked && latest.editions.some(e => e.month === previous) ? previous : preferredEdition(publication.editions).month;
     renderEdition();
   }
   updateMailAvailability();
