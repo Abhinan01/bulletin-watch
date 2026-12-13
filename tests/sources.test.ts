@@ -30,8 +30,9 @@ const tablesOnly='<h2>December 2026</h2><table><caption>Dates for Filing for Fam
   '<table><caption>Dates for Filing for Employment-Based Adjustment of Status Applications</caption></table>'+
   '<p>When USCIS determines there are visas available, the Dates for Filing Applications chart may be used. Otherwise, the Application Final Action Dates chart must be used.</p>';
 const decemberCheck='2026-12-13T15:00:00.000Z';
+const december:Edition=seed.editions[1];
 function readDecember(index:string,linked:string,requests:string[]=[]) {
-  const previous:Publication={checkedAt:seed.checkedAt,editions:[structuredClone(seed.editions[1])]};
+  const previous:Publication={checkedAt:seed.checkedAt,editions:[structuredClone(december)]};
   return fetchPublication(previous,async url=>{
     if(url===indexUrl) throw Error('State unavailable');
     requests.push(url);
@@ -53,7 +54,7 @@ test('dated USCIS index decisions take precedence over a link to the selected ta
 test('an incomplete index announcement preserves the other group without inferring a choice from generic guidance',async()=>{
   const result=await readDecember(familyRule+employmentRule.replace('chart in','chart except in some cases in'),tablesOnly);
   assert.equal(result.editions[0].uscis?.family?.verifiedAt,decemberCheck);
-  assert.deepEqual(result.editions[0].uscis?.employment,seed.editions[1].uscis?.employment);
+  assert.deepEqual(result.editions[0].uscis?.employment,december.uscis?.employment);
   await assert.rejects(readDecember(generalRule,tablesOnly),/No official source verified/);
   await assert.rejects(readDecember(familyRule+familyRule.replace('Dates for Filing','Final Action Dates'),familyRule),/No official source verified/);
 });
@@ -64,7 +65,7 @@ test('a dated monthly decision can verify an edition when the index has only a l
   assert.equal(uscis?.employment?.source,monthly);
   assert.equal(uscis?.employment?.verifiedAt,decemberCheck);
   assert.equal(uscis?.employment?.currentOrLaterFinal,true);
-  assert.deepEqual(uscis?.family,seed.editions[1].uscis?.family);
+  assert.deepEqual(uscis?.family,december.uscis?.family);
 });
 test('independent source failure preserves official edition and timestamps',async()=>{
   const observed:Publication=structuredClone(seed);

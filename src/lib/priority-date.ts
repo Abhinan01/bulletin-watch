@@ -104,7 +104,7 @@ export function setupPriorityDate() {
           navigate(day, days);
         };
       }
-      cell.append(button);
+      cell.appendChild(button);
     });
   }
 

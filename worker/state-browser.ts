@@ -47,7 +47,8 @@ export async function stateBrowserReader(db:D1Database, browser:BrowserRun,
       if(meta.finalUrl && meta.finalUrl!==url || meta.redirectChain?.length) throw Error('Unexpected State redirect');
       if(!refused && url===rulesUrl && [404,410].includes(meta.status)) return '';
       if(refused || meta.status!==200) {
-        state.retry_at=retryTime(meta.headers?.['retry-after']??null,Date.now(),refused || meta.status===403 ? 21600000 : 60000);
+        const retry=Object.entries(meta.headers ?? {}).find(([key])=>key.toLowerCase()==='retry-after')?.[1];
+        state.retry_at=retryTime(retry ?? null,Date.now(),refused || meta.status===403 ? 21600000 : 60000);
         throw Error(refused?'State access refused':'State HTTP '+meta.status);
       }
       if(!result || result.length>750000) throw Error('Invalid State document length');

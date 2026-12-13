@@ -14,7 +14,9 @@ The December 13, 2026 review used Node 24, Wrangler and Chrome. Local checks use
 | Email preview | Rendered at 320, 375, 540, 600 and 900 pixels in light and dark mode with images and network access disabled. The markup contained both chart dates, the verified sample USCIS cutoff, source links, and management links. |
 | Menus and calendar | Compared panel colors, borders, type and corner radii with country search in both themes. Tested touch, keyboard, invalid dates, month and year navigation, cutoff comparisons and preference changes. |
 
-These checks do not send live messages. See the [agency access review](../LAUNCH.md#agency-data-and-access) for source settings.
+Additional regression tests cover overlapping checks, out-of-order deliveries, damaged archives, incomplete charts, conflicting month labels and recovery after an interrupted send. Browser tests check the Eastern month boundary, country and column changes, and unsubscribe and deletion during a bulletin outage.
+
+These checks use simulated delivery and saved source data. A passing test does not establish that either agency is currently reachable from the deployed Worker. See the [agency access review](../LAUNCH.md#agency-data-and-access) for source settings.
 
 ## Lookup and consent review
 
@@ -44,6 +46,7 @@ Start the local Worker with `npm run dev`, then run the commands below in a seco
 npm test
 npm run check
 npm run build
+node --test tests/ui-regression.mjs
 node tests/browser-pilot.mjs
 node tests/index-theme.mjs
 node tests/pickers.mjs

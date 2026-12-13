@@ -1,16 +1,34 @@
 import { editionFacts } from './changes.ts';
-import { previousMonth, type Edition, type Publication } from './bulletin.ts';
+import { previousMonth, usableEdition, type Edition, type Publication } from './bulletin.ts';
 export interface Write { sql:string; values:(string|number|null)[] }
 
 export function archiveQuery(editions:Edition[]) {
   const months=[...new Set(editions.flatMap(e=>[e.month,previousMonth(e.month)]))];
-  return {sql:'SELECT edition FROM edition_history WHERE month IN ('+months.map(()=>'?').join(',')+')',values:months};
+  return {sql:'SELECT month,edition FROM edition_history WHERE month IN ('+months.map(()=>'?').join(',')+')',values:months};
+}
+
+export function archivedEdition(month:string, payload:string):Edition | undefined {
+  try {
+    const edition:Edition=JSON.parse(payload);
+    if (edition.month===month && edition.verifiedAt && usableEdition(edition)) return edition;
+  } catch { /* A broken comparison must not hide the current bulletin. */ }
+}
+
+export function readHistory(rows:{month:string;edition:string}[], editions:Edition[]) {
+  const history:Edition[]=[];
+  for(const {month,edition} of rows) {
+    const saved=archivedEdition(month,edition);
+    if(saved) history.push(saved);
+    // A corrupt record for a returning edition is not evidence of a new month.
+    else if(editions.some(e=>e.month===month)) throw Error('Cannot verify previously published month '+month);
+  }
+  return history;
 }
 
 // The Worker and operator importer share a compare-and-swap on the previous
 // check time. Revisions and the public snapshot are committed in one D1 batch.
 export function publicationWrites(previous:Publication, next:Publication, bundledTime:string, now=Date.now(), history:Edition[]=[]): Write[] {
-  if (next.checkedAt <= previous.checkedAt) return [];
+  if (!(Date.parse(next.checkedAt) > Date.parse(previous.checkedAt))) return [];
   const writes: Write[] = [];
   for(const departed of previous.editions.filter(e=>!next.editions.some(n=>n.month===e.month))) {
     writes.push({sql:'INSERT OR REPLACE INTO edition_history SELECT ?,? WHERE (SELECT checked_at FROM publication WHERE id=1)=?',

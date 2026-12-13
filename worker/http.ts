@@ -74,6 +74,12 @@ export async function sourceReader(db:D1Database) {
       const target=new URL(location,url);
       if(target.origin!==origin) throw Error('Redirect outside official host');
       const doc=await readUrl(target.href,redirects+1,robots);
+      // Cache the policy against its original URL too. The next poll should not
+      // fetch a redirect on every check while the resolved rules are fresh.
+      if (robots && redirects===0) {
+        await db.prepare('INSERT OR REPLACE INTO http_cache SELECT ?,body,NULL,NULL,valid_until FROM http_cache WHERE url=?')
+          .bind(url,doc.url).run();
+      }
       memo.set(url,doc);
       return doc;
     }
@@ -86,6 +92,7 @@ export async function sourceReader(db:D1Database) {
     if(response.ok && !robots && !response.headers.get('Content-Type')?.includes('text/html')) throw Error('Unexpected official document type');
     const html=response.status===304 ? old!.body : absent ? '' : await limitedText(response);
     if(/<title[^>]*>\s*(?:attention required|access denied|just a moment|request rejected)/i.test(html)) throw Error('Official source unavailable');
+    if(robots && /^\s*</.test(html)) throw Error('Unreadable crawler policy');
     const etag=response.headers.get('ETag') ?? (response.status===304?old?.etag:null) ?? null;
     const modified=response.headers.get('Last-Modified') ?? (response.status===304?old?.modified:null) ?? null;
     if(robots || html!==old?.body || etag!==old?.etag || modified!==old?.modified) {

@@ -1,7 +1,7 @@
-import { category, currentMonth, fallbackColumn, indexUrl, isoCutoff, monthName, normalize, uscisUrl } from '../src/lib/bulletin.ts';
+import { areaKey, category, completeCategories, currentMonth, fallbackColumn, indexUrl, isoCutoff, monthName, normalize, uscisUrl } from '../src/lib/bulletin.ts';
 import type { Chart, Edition, Group, Kind, Publication } from '../src/lib/bulletin.ts';
 
-import { plain, bulletinNotes, mergeUscisGuidance, inspectUscisGuidance, parseUscisGuidance, uscisMonthlyLink } from './guidance.ts';
+import { activeMarkup, plain, bulletinNotes, mergeUscisGuidance, inspectUscisGuidance, parseUscisGuidance, uscisMonthlyLink } from './guidance.ts';
 
 export function discover(html: string, now: Date) {
   const current = currentMonth(now);
@@ -9,7 +9,7 @@ export function discover(html: string, now: Date) {
   next.setUTCMonth(next.getUTCMonth() + 1);
   const months = [current, next.toISOString().slice(0,7)];
   // Only resolve links for the two target months. The archive contains hundreds.
-  const links = [...html.matchAll(/<a\b[^>]*\bhref\s*=\s*["']([^"']+)["'][^>]*>/gi)].map(m => m[1]);
+  const links = [...activeMarkup(html).matchAll(/<a\b[^>]*\shref\s*=\s*["']([^"']+)["'][^>]*>/gi)].map(m => m[1]);
   return months.flatMap((month, i) => {
     const slug = monthName(month).toLowerCase().replace(' ', '-');
     const matches = new Set<string>();
@@ -26,8 +26,11 @@ export function discover(html: string, now: Date) {
   });
 }
 export function parseEdition(html: string, month: string, source: string): Edition {
-  const title = [...html.matchAll(/<(?:h1|title)\b[^>]*>([\s\S]*?)<\/(?:h1|title)>/gi)].map(m => plain(m[1]).toLowerCase());
-  if (!title.some(t => t.includes('visa bulletin for ' + monthName(month).toLowerCase()))) throw Error('Bulletin month mismatch');
+  html=activeMarkup(html);
+  const titles = [...html.matchAll(/<(h1|title)\b[^>]*>([\s\S]*?)<\/\1>/gi)].map(m => plain(m[2]).toLowerCase());
+  const labels=titles.flatMap(t=>[...t.matchAll(/\bvisa bulletin for ([a-z]+ \d{4})\b/g)].map(m=>m[1]));
+  const expected=monthName(month).toLowerCase();
+  if (!labels.length || labels.some(label=>label!==expected)) throw Error('Bulletin month mismatch');
   const parsed = { family: {}, employment: {} } as Record<Group, Record<Kind, Chart>>;
   let previousEnd = 0;
   for (const table of html.matchAll(/<table\b[^>]*>([\s\S]*?)<\/table>/gi)) {
@@ -44,7 +47,7 @@ export function parseEdition(html: string, month: string, source: string): Editi
     const [header, ...body] = grid;
     if (!header || normalize(header[0]) !== (group === 'family' ? 'familysponsored' : 'employmentbased')) throw Error('Unexpected chart group');
     const columns = header.slice(1);
-    if (!columns.every(Boolean) || !columns.some(c => normalize(c) === normalize(fallbackColumn)) || new Set(columns.map(normalize)).size !== columns.length) throw Error('Unrecognized chart columns');
+    if (!columns.every(Boolean) || !columns.some(c => normalize(c) === normalize(fallbackColumn)) || new Set(columns.map(areaKey)).size !== columns.length) throw Error('Unrecognized chart columns');
     const rows: Record<string, string[]> = Object.create(null);
     const seen = new Set<string>();
     for (const [label,...values] of body) {
@@ -52,8 +55,7 @@ export function parseEdition(html: string, month: string, source: string): Editi
       if (!id || seen.has(id) || values.length !== columns.length || values.some(v => v !== 'C' && v !== 'U' && !isoCutoff(v))) throw Error('Invalid cutoff row');
       seen.add(id); rows[label] = values;
     }
-    const required = group === 'family' ? ['F1','F2A','F2B','F3','F4'] : ['EB-1','EB-2','EB-3','EB-3 Other Workers','EB-4','EB-4 Religious Workers','EB-5 Unreserved','EB-5 Rural','EB-5 High Unemployment','EB-5 Infrastructure'];
-    if (!required.every(id => seen.has(id))) throw Error('Incomplete preference table');
+    if (!completeCategories(group,seen)) throw Error('Incomplete preference table');
     parsed[group][kind] = { columns, rows };
   }
   if (![parsed.family, parsed.employment].every(g => g.filing && g.final)) throw Error('Incomplete bulletin');
@@ -81,6 +83,7 @@ export async function fetchPublication(previous:Publication | undefined, read:Re
   let choicesChecked=false;
   try {
     const index=await read(uscisUrl);
+    let linkedError:string|undefined;
     for(const e of editions) {
       // The index announces the choice. Its linked monthly page often only reproduces tables.
       const announcement=inspectUscisGuidance(index.html,e.month,index.url,checkedAt);
@@ -95,12 +98,17 @@ export async function fetchPublication(previous:Publication | undefined, read:Re
             const choice=guidance.choices[group];
             if(choice && announcement.finalException(group)) choice.currentOrLaterFinal=true;
           }
-        } catch { continue; } // A missing archive must not suppress the active month.
+        } catch (error) {
+          // Keep independent decisions from the other month, but never report
+          // a fully successful check when a linked page actually failed.
+          linkedError ??= error instanceof Error ? error.message : 'Linked guidance unavailable';
+          continue;
+        }
       }
       Object.assign(e,mergeUscisGuidance(e,guidance));
       if(Object.keys(guidance.choices).length || Object.keys(guidance.pending).length) choicesChecked=true;
     }
-    if(!choicesChecked) report?.('USCIS','No dated decision verified');
+    if(linkedError || !choicesChecked) report?.('USCIS',linkedError ?? 'No dated decision verified');
   } catch (error) {
     report?.('USCIS',error instanceof Error ? error.message : 'Unavailable');
   }

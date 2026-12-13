@@ -23,9 +23,14 @@
     "astro": "^7.4.13",
     "playwright-core": "^1.65.1",
     "typescript": "~5.9.3",
-    "wrangler": "^4.169.0"
+    "wrangler": "^4.173.1"
   },
   "dependencies": {
     "robots-parser": "3.1.2"
+  },
+  "overrides": {
+    "svgo": {
+      "css-what": "8.1.0"
+    }
   }
 }

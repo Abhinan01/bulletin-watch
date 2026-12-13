@@ -20,7 +20,7 @@ import Publication from '../layouts/Publication.astro';
   <button type="button" id="remove-all">Delete all my subscriptions</button><button hidden type="button" id="confirm-delete">Confirm permanent deletion</button>
 </form><noscript>Enable JavaScript to use your private email link.</noscript><p><a href="/">Return to bulletin lookup</a></p></article></Publication>
 <script>
-  import {categories,columnFor,countries,paths,preferredEdition,type Edition,type Group,type Selection} from '../lib/bulletin';
+  import {categories,columnFor,countries,paths,preferredEdition,usableEdition,currentMonth,type Edition,type Group,type Selection} from '../lib/bulletin';
   import { enhanceChoices, setOptions } from '../lib/choices';
   const syncChoices = enhanceChoices();
   const recover=document.querySelector<HTMLFormElement>('#recover')!;
@@ -71,15 +71,35 @@ import Publication from '../layouts/Publication.astro';
   async function request(data:Record<string,unknown>) {
     return fetch('/api/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,token})});
   }
+  const save=form.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  function showEditor(available:boolean) {
+    for (const node of form.querySelectorAll<HTMLElement>(':scope > label, :scope > .picker')) node.hidden=!available;
+    save.hidden=!available;
+  }
+  async function currentEdition() {
+    try {
+      const sources=await fetch('/api/bulletins',{signal:AbortSignal.timeout(10000)});
+      if (!sources.ok) return;
+      const {editions}=await sources.json() as {editions:Edition[]};
+      const bulletin=preferredEdition(editions);
+      if (usableEdition(bulletin) && bulletin.month>=currentMonth()) return bulletin;
+    } catch { /* Unsubscribe and deletion do not require the charts. */ }
+  }
   async function preferences() {
     const opened=token;
     try {
-      const [response,sources]=await Promise.all([request({action:'preferences'}),fetch('/api/bulletins')]);
-      if(!response.ok || !sources.ok) throw Error();
+      const [response,bulletin]=await Promise.all([request({action:'preferences'}),currentEdition()]);
+      if(!response.ok) throw Error();
       const selected=await response.json() as Selection;
-      const {editions}=await sources.json() as {editions:Edition[]};
       if(token!==opened || action!=='preferences')return;
-      edition=preferredEdition(editions);
+      showEditor(!!bulletin);
+      if (!bulletin) {
+        form.hidden=false;
+        status.textContent='We couldn’t load the current bulletin. You can still unsubscribe from ' + selected.category + ' · ' +
+          (countries.get(selected.area) ?? selected.area) + ' or delete all subscriptions.';
+        return;
+      }
+      edition=bulletin;
       setOptions(field('path'), Object.entries(paths));
       field('group').value=selected.pref_group;field('mode').value=selected.manual?'column':'country';
       lastCountry = selected.manual ? '' : selected.area;
@@ -93,8 +113,43 @@ import Publication from '../layouts/Publication.astro';
       status.textContent='We couldn’t load this subscription. Request a new link or open a recent alert.';
     }
   }
+  // Prevent a second save, unsubscribe or deletion until the first one settles.
+  // A different private link may have opened before the server responded.
+  async function changePreferences(data: Record<string, unknown>, error: string) {
+    if (form.inert || form.hidden) return;
+    const opened = token;
+    const focused = document.activeElement;
+    form.inert = true;
+    status.textContent = 'Updating your subscription…';
+    try {
+      const response = await request(data);
+      if (opened !== token || action !== 'preferences') return;
+      if (response.status === 410) {
+        form.hidden = true;
+        recover.hidden = false;
+        status.textContent = 'This link has expired or has already been used. Request a new management link below.';
+      } else if (response.status === 409) {
+        status.textContent = 'You already follow this row.';
+      } else if (!response.ok) throw Error();
+      else if (data.action === 'update') {
+        status.textContent = 'Preferences saved. Future alerts will use this selection.';
+      } else {
+        form.hidden = true;
+        status.textContent = data.action === 'unsubscribe' ? 'You are unsubscribed from this row.'
+          : 'All subscriptions and queued mail for this address have been deleted.';
+      }
+    } catch {
+      if (opened === token && action === 'preferences') status.textContent = error;
+    } finally {
+      if (opened === token && action === 'preferences') {
+        form.inert = false;
+        if (!form.hidden && document.activeElement === document.body && focused instanceof HTMLElement) focused.focus();
+      }
+    }
+  }
   form.onsubmit=async event=>{
     event.preventDefault();
+    if (save.hidden) return;
     for (const id of ['category', 'area']) {
       if (field(id).value) continue;
       const label = document.getElementById('pref-' + id + '-label')!.textContent;
@@ -102,25 +157,15 @@ import Publication from '../layouts/Publication.astro';
       document.getElementById('pref-' + id + '-trigger')!.focus();
       return;
     }
-    try {
-      const res=await request({action:'update',month:edition.month,group:group(),category:field('category').value,
-        manual:field('mode').value==='column',area:field('area').value,path:field('path').value});
-      status.textContent=res.ok?'Preferences saved. Future alerts will use this selection.':res.status===409?'You already follow this row.':'Unable to save this selection.';
-    } catch{status.textContent='Unable to save preferences. Please try again.';}
+    await changePreferences({action:'update',month:edition.month,group:group(),category:field('category').value,
+      manual:field('mode').value==='column',area:field('area').value,path:field('path').value},
+      'Unable to save preferences. Please try again.');
   };
-  document.querySelector<HTMLButtonElement>('#unsubscribe-here')!.onclick=async()=>{
-    try {
-      const res=await request({action:'unsubscribe'});
-      if(!res.ok) throw Error();
-      form.hidden=true;status.textContent='You are unsubscribed from this row.';
-    } catch {recover.hidden=false;status.textContent='This link may have expired. Request a new link to unsubscribe.';}
-  };
+  document.querySelector<HTMLButtonElement>('#unsubscribe-here')!.onclick=()=>
+    changePreferences({action:'unsubscribe'},'Unable to unsubscribe. Please try again.');
   const deletion=document.querySelector<HTMLButtonElement>('#confirm-delete')!;
   document.querySelector<HTMLButtonElement>('#remove-all')!.onclick=()=>{deletion.hidden=false;deletion.focus();};
-  deletion.onclick=async()=>{
-    try { if(!(await request({action:'delete'})).ok) throw Error();form.hidden=true;status.textContent='All subscriptions and queued mail for this address have been deleted.'; }
-    catch{status.textContent='Unable to delete the subscriptions. Please try again.';}
-  };
+  deletion.onclick=()=>changePreferences({action:'delete'},'Unable to delete the subscriptions. Please try again.');
   const btn = document.querySelector<HTMLButtonElement>('#action')!;
   const status = document.querySelector<HTMLElement>('#status')!;
   const heading = document.querySelector<HTMLElement>('#title')!;
@@ -128,7 +173,7 @@ import Publication from '../layouts/Publication.astro';
   function openLink() {
     [action,token] = location.hash.slice(1).split('/');
     history.replaceState(null,'',location.pathname);
-    form.hidden=true;deletion.hidden=true;
+    form.hidden=true;form.inert=false;deletion.hidden=true;
     recover.hidden=['confirm','preferences','unsubscribe'].includes(action) && /^[a-f0-9]{64}$/.test(token ?? '');
     if(action==='preferences' && recover.hidden){
       heading.textContent='Email preferences';btn.hidden=true;status.textContent='Loading your selection…';void preferences();return;
@@ -146,7 +191,10 @@ import Publication from '../layouts/Publication.astro';
     btn.textContent = confirming ? 'Confirm email alerts' : 'Unsubscribe';
   }
   openLink();
-  window.addEventListener('hashchange',openLink);
+  // The page's own skip link is an anchor, not a new subscription link.
+  window.addEventListener('hashchange', () => {
+    if (location.hash && location.hash !== '#main') openLink();
+  });
   btn.addEventListener('click',async () => {
     btn.disabled = true;
     const currentToken = token, currentAction = action;

@@ -17,7 +17,12 @@ export function mailReady(env: Env) {
 
 function normalizeEmail(value:unknown) {
   const email=typeof value==='string'?value.trim().toLowerCase():'';
-  return email.length<=254 && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)?email:undefined;
+  const [local,domain,...extra]=email.split('@');
+  if(!domain || extra.length || email.length>254 || local.length>64) return;
+  if(!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(local) || local.startsWith('.') || local.endsWith('.') || local.includes('..')) return;
+  const labels=domain.split('.');
+  if(labels.length<2 || labels.some(label=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return;
+  return email;
 }
 
 const approved='EXISTS(SELECT 1 FROM signup_cooldown WHERE email_key=? AND grant_id=?)';
@@ -34,22 +39,24 @@ async function requestGrant(env:Env,email:string,now:number){
 const resetJob=`ON CONFLICT(subscriber,event) DO UPDATE SET available=0,attempts=0,delivery_key=NULL,
   sent_at=NULL,delivery_uncertain_at=NULL,delivery_started_at=NULL`;
 
-export async function requestManagement(body:Record<string,unknown>,env:Env){
+type OnQueued = (id:number)=>void;
+export async function requestManagement(body:Record<string,unknown>,env:Env,onQueued?:OnQueued){
   const email=normalizeEmail(body.email);
   if(Object.keys(body).length!==2 || !email) return 400;
   if(!mailReady(env)) return 503;
   const {statement,match}=await requestGrant(env,email,Date.now());
-  await env.DB.batch([
+  const [,queued]=await env.DB.batch<{id:number}>([
     statement,
     env.DB.prepare(`INSERT INTO mail(subscriber,event)
       SELECT id,'manage' FROM subscriptions WHERE id=(
         SELECT id FROM subscriptions WHERE email=? AND confirmed_at IS NOT NULL ORDER BY id LIMIT 1
-      ) AND ${approved} ${resetJob}`).bind(email,...match)
+      ) AND ${approved} ${resetJob} RETURNING id`).bind(email,...match)
   ]);
+  if(queued.results[0]) onQueued?.(queued.results[0].id);
   return 202;
 }
 
-export async function subscribe(body: Record<string, unknown>, env: Env) {
+export async function subscribe(body: Record<string, unknown>, env: Env, onQueued?: OnQueued) {
   const expected=['email','month','group','category','area','manual','path','acceptedTermsVersion'];
   if(Object.keys(body).length!==expected.length || expected.some(key=>!Object.hasOwn(body,key))) return 400;
   if (body.acceptedTermsVersion !== TERMS_VERSION) return 400;
@@ -63,7 +70,7 @@ export async function subscribe(body: Record<string, unknown>, env: Env) {
   const now=Date.now(), {statement,match}=await requestGrant(env,email,now);
   const selection='email=? AND pref_group=? AND category=? AND area=? AND manual=? AND path=?';
   const selected=[email,pref_group,category,area,manual,path];
-  await env.DB.batch([
+  const [,,,queued]=await env.DB.batch<{id:number}>([
     statement,
     env.DB.prepare(`INSERT INTO subscriptions(email,pref_group,category,area,manual,path,requested_at,consent_version,terms_version)
       SELECT ?,?,?,?,?,?,?,?,? WHERE ${approved}
@@ -77,11 +84,12 @@ export async function subscribe(body: Record<string, unknown>, env: Env) {
     env.DB.prepare(`INSERT INTO mail(subscriber,event)
       SELECT id,CASE WHEN confirmed_at IS NULL THEN 'confirm' ELSE 'manage' END
       FROM subscriptions WHERE ${selection} AND ${approved}
-      ${resetJob}`)
+      ${resetJob} RETURNING id`)
       .bind(...selected,...match)
   ]);
   // Confirmed addresses can recover an expired management link using the same form.
   // Existing, new and rate-limited addresses get the same public response.
+  if(queued.results[0]) onQueued?.(queued.results[0].id);
   return 202;
 }
 
@@ -113,14 +121,20 @@ export async function manage(body:Record<string,unknown>,env:Env):Promise<{code:
   const selection=validSelection(body,await latest(env.DB));
   if(!selection) return {code:400};
   const {pref_group,category,area,manual,path}=selection;
+  const values=[pref_group,category,area,manual,path];
+  const changed='(pref_group,category,area,manual,path) != (?,?,?,?,?)';
   try{
+    // Compare the old row within the transaction. Saving an unchanged form must
+    // preserve both queued bulletins and eligibility for ongoing revision scans.
     const updated=await env.DB.batch([
-      env.DB.prepare(`UPDATE subscriptions SET pref_group=?,category=?,area=?,manual=?,path=?,changed_at=?
-        WHERE confirmed_at IS NOT NULL AND id=(${linkOwner})`).bind(pref_group,category,area,manual,path,now,digest,now),
-      env.DB.prepare(`DELETE FROM mail WHERE subscriber=(${linkOwner}) AND sent_at IS NULL AND delivery_uncertain_at IS NULL`)
-        .bind(digest,now)
+      env.DB.prepare(`DELETE FROM mail WHERE sent_at IS NULL AND delivery_uncertain_at IS NULL AND subscriber=(
+        SELECT id FROM subscriptions WHERE confirmed_at IS NOT NULL AND id=(${linkOwner}) AND ${changed})`)
+        .bind(digest,now,...values),
+      env.DB.prepare(`UPDATE subscriptions SET pref_group=?,category=?,area=?,manual=?,path=?,
+        changed_at=CASE WHEN ${changed} THEN ? ELSE changed_at END WHERE confirmed_at IS NOT NULL AND id=(${linkOwner})`)
+        .bind(...values,...values,now,digest,now)
     ]);
-    return {code:updated[0].meta.changes?200:410};
+    return {code:updated[1].meta.changes?200:410};
   }catch(error){if(String(error).includes('UNIQUE')) return {code:409};throw error;}
 }
 
@@ -136,18 +150,27 @@ async function outgoing(env:Env,job:Queued,token:string) {
   return renderQueuedAlert(env,job.event,job,token);
 }
 
-export async function deliver(env:Env,send:Transport=sendMail) {
+export async function deliver(env:Env,send:Transport=sendMail,requestedId?:number) {
   if(!mailReady(env)) return;
   const now=Date.now();
-  await env.DB.prepare('UPDATE mail SET available=?,delivery_uncertain_at=?,delivery_started_at=NULL WHERE delivery_started_at IS NOT NULL AND available<=?')
+  if(requestedId===undefined) await env.DB.prepare('UPDATE mail SET available=?,delivery_uncertain_at=?,delivery_started_at=NULL WHERE delivery_started_at IS NOT NULL AND available<=?')
     .bind(closed,now,now).run();
-  const {results}=await env.DB.prepare(`SELECT m.id FROM mail m WHERE m.available<=? AND NOT EXISTS(
+  // Keep each subscription's revisions in order through retries and concurrent
+  // dispatches. Confirmations, management links and other subscribers can proceed.
+  // HTTP requests can dispatch only the link they just queued. Only the
+  // scheduled Worker services the full backlog and recovers expired leases.
+  const requested=requestedId===undefined?'':"m.id=? AND m.event IN ('confirm','manage') AND ";
+  const {results}=await env.DB.prepare(`SELECT m.id FROM mail m WHERE ${requested}m.available<=? AND NOT EXISTS(
     SELECT 1 FROM relay_pause WHERE until_ms>? AND (kind='all' OR m.event NOT IN ('confirm','manage')))
-    ORDER BY (m.event IN ('confirm','manage')) DESC,m.id LIMIT 3`).bind(now,now).all<{id:number}>();
+    AND (m.event IN ('confirm','manage') OR NOT EXISTS(
+      SELECT 1 FROM mail earlier WHERE earlier.subscriber=m.subscriber AND earlier.id<m.id
+        AND earlier.event GLOB 'revision-*' AND earlier.sent_at IS NULL AND earlier.delivery_uncertain_at IS NULL))
+    ORDER BY (m.event IN ('confirm','manage')) DESC,m.id LIMIT 3`)
+    .bind(...(requestedId===undefined?[now,now]:[requestedId,now,now])).all<{id:number}>();
   for(const {id} of results){
     const lease=Date.now()+300000;
-    const claimed=await env.DB.prepare('UPDATE mail SET available=?,attempts=attempts+1,delivery_key=COALESCE(delivery_key,?),delivery_started_at=? WHERE id=? AND available<=? AND delivery_started_at IS NULL')
-      .bind(lease,crypto.randomUUID(),Date.now(),id,Date.now()).run();
+    const claimed=await env.DB.prepare('UPDATE mail SET available=?,attempts=attempts+1,delivery_key=COALESCE(delivery_key,?) WHERE id=? AND available<=? AND delivery_started_at IS NULL')
+      .bind(lease,crypto.randomUUID(),id,Date.now()).run();
     if(!claimed.meta.changes) continue;
     const job=await env.DB.prepare('SELECT s.*,m.event,m.delivery_key,m.attempts '+activeJob)
       .bind(id,lease,Date.now()-confirmationLifetime).first<Queued>();
@@ -161,9 +184,13 @@ export async function deliver(env:Env,send:Transport=sendMail) {
     await env.DB.prepare(`INSERT INTO subscription_links SELECT ?,s.id,?,? ${activeJob}
       ON CONFLICT(digest) DO UPDATE SET expires_at=excluded.expires_at`)
       .bind(digest,purpose,expires,id,lease,Date.now()-confirmationLifetime).run();
-    // A queued job may have been removed by unsubscribe or a preference edit.
-    const allowed=await env.DB.prepare('SELECT 1 '+activeJob).bind(id,lease,Date.now()-confirmationLifetime).first();
-    if(!allowed) continue;
+    // Only a relay call has an ambiguous outcome. A crash during preparation
+    // leaves a retryable lease. Recheck consent and claim dispatch atomically.
+    const started=Date.now();
+    const allowed=await env.DB.prepare(`UPDATE mail SET delivery_started_at=?
+      WHERE id=(SELECT m.id ${activeJob}) AND delivery_key=? AND delivery_started_at IS NULL AND available>?`)
+      .bind(started,id,lease,started-confirmationLifetime,job.delivery_key,started).run();
+    if(!allowed.meta.changes) continue;
     const status=await send(env,{...message,email:job.email,delivery_key:job.delivery_key,event:job.event}).catch(()=>'uncertain' as const);
     if(status==='quota' || status==='reserved'){
       const until=Date.now()+30*60000;

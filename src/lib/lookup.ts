@@ -1,7 +1,7 @@
 import seed from '../data/verified.json';
 import {
-  categories, checkTime, columnFor, compareDate, countries, currentMonth, fullDate,
-  monthName, movement, normalize, preferredEdition, previousMonth, selectionFacts, uscisGuide, uscisUrl,
+  categories, checkTime, columnFor, compareDate, countries, currentMonth, fullDate, usableEdition,
+  areaKey, monthName, movement, preferredEdition, previousMonth, selectionFacts, uscisGuide, uscisUrl,
   type Edition, type Group, type Publication, type Selection
 } from './bulletin';
 import { TERMS_VERSION } from './terms';
@@ -22,6 +22,7 @@ let manual = false;
 const categoryField = select('category'), country = input('country'), column = select('column');
 const syncChoices = enhanceChoices();
 const allCountries = [...countries.entries()].sort((a,b) => a[1].localeCompare(b[1]));
+const searchKeys = new Map(allCountries.map(([code,name]) => [code, areaKey(name)]));
 let choices: [string, string][] = [];
 let highlighted = -1;
 const terms = input('terms');
@@ -73,7 +74,9 @@ function updateFields() {
   const e = edition();
   setOptions(categoryField, categories(e, group).map(c => [c.id, c.id + ' — ' + c.name]));
   const cols = new Set([...e[group].filing.columns, ...e[group].final.columns]);
+  const previousColumn = column.value;
   setOptions(column, [...cols].map(c => [c,c]));
+  if (manual) column.value = columnFor([...cols], previousColumn, true) ?? '';
   syncChoices();
   el('category-help').hidden = group !== 'family';
   updateSelection();
@@ -206,9 +209,9 @@ function closeList() {
   highlighted = -1;
 }
 function showList(query: string) {
-  const q = normalize(query);
-  choices = allCountries.filter(([code, name]) => normalize(name).includes(q) || code.toLowerCase() === q);
-  if (q) choices.sort(([,a],[,b]) => Number(normalize(b).startsWith(q)) - Number(normalize(a).startsWith(q)));
+  const q = areaKey(query);
+  choices = allCountries.filter(([code]) => searchKeys.get(code)!.includes(q) || code.toLowerCase() === q);
+  if (q) choices.sort(([a],[b]) => Number(searchKeys.get(b)!.startsWith(q)) - Number(searchKeys.get(a)!.startsWith(q)));
   const list = el('country-list');
   list.replaceChildren(...choices.map(([code, name]) => {
     const li = document.createElement('li');
@@ -230,7 +233,8 @@ function choose(code: string) {
 country.addEventListener('focus', () => { country.select(); showList(area ? '' : country.value); });
 country.addEventListener('click', () => { if (el('country-list').hidden) showList(area ? '' : country.value); });
 country.addEventListener('input', () => {
-  area = allCountries.find(([,name]) => normalize(name) === normalize(country.value))?.[0] ?? '';
+  const key = areaKey(country.value);
+  area = allCountries.find(([code]) => searchKeys.get(code) === key)?.[0] ?? '';
   showList(country.value); updateSelection();
 });
 country.addEventListener('blur', closeList);
@@ -256,6 +260,13 @@ el('country-list').addEventListener('pointerdown', event => { event.preventDefau
 el('country-list').addEventListener('click', event => { const code = (event.target as HTMLElement).dataset.code; if (code) choose(code); });
 el('area-mode').addEventListener('click', () => {
   manual = !manual; closeList(); el('country-box').hidden = manual; el('column-box').hidden = !manual;
+  if (manual) {
+    const charts = edition()[group];
+    const filing = columnFor(charts.filing.columns, area, false);
+    const final = columnFor(charts.final.columns, area, false);
+    column.value = filing && filing === final ? filing : '';
+    syncChoices();
+  }
   el('country-help').hidden = manual;
   country.disabled = manual;
   el<HTMLLabelElement>('area-label').htmlFor = manual ? 'column-trigger' : 'country';
@@ -283,10 +294,13 @@ for (const tab of tabs) {
     target.focus();
   });
 }
-document.addEventListener('visibilitychange', showNewEdition);
-window.addEventListener('pageshow', event => {
-  if (event.persisted) badge.hidden = true;
-});
+function validArea() {
+  if (!manual) return country.reportValidity();
+  if (column.value) return true;
+  el('mapping').textContent = 'Choose an official chart column before continuing.';
+  el('column-trigger').focus();
+  return false;
+}
 document.querySelectorAll<HTMLInputElement>('[name="group"]').forEach(radio => radio.addEventListener('change', () => { group = radio.value as Group; updateFields(); }));
 for (const id of ['category','column','path']) el(id).addEventListener('change', updateSelection);
 input('priority').addEventListener('input', () => invalidateRow());
@@ -299,12 +313,12 @@ terms.addEventListener('change', () => {
 });
 el('lookup-form').addEventListener('submit', event => {
   event.preventDefault();
-  if (terms.reportValidity() && country.reportValidity()) renderRow();
+  if (terms.reportValidity() && validArea()) renderRow();
 });
 el('signup').addEventListener('submit', async event => {
   event.preventDefault();
   const email = input('email');
-  if (signupButton.disabled || !terms.reportValidity() || !country.reportValidity() || !email.reportValidity()) return;
+  if (signupButton.disabled || !terms.reportValidity() || !validArea() || !email.reportValidity()) return;
   const s = selection(), facts = selectionFacts(edition(), s);
   if (!facts.filing.value || !facts.final.value) {
     el('signup-status').textContent = 'Both chart entries must be verified for email alerts. Check your selection and the official bulletin.';
@@ -327,19 +341,51 @@ el('signup').addEventListener('submit', async event => {
   } catch { el('signup-status').textContent = 'We couldn’t reach the email service. Please try again.'; }
   finally { signupInProgress = false; updateMailAvailability(); }
 });
-renderEdition();
-el<HTMLButtonElement>('lookup-button').disabled = false;
-fetch('/api/bulletins').then(async res => {
-  if (!res.ok) throw Error('Offline');
-  const latest: PublicBulletins = await res.json();
-  emailEnabled = latest.emailEnabled === true;
-  mailStatus = emailEnabled ? '' : 'Email signup is currently paused.';
-  if (latest.editions.length && Date.parse(latest.checkedAt) >= Date.parse(publication.checkedAt) &&
-      (JSON.stringify(latest.editions) !== JSON.stringify(publication.editions) || latest.priorEdition)) {
-    invalidateRow('Updated bulletin data is available. Look up your row again.');
-    const previous = month; publication = latest;
-    month = editionPicked && latest.editions.some(e => e.month === previous) ? previous : preferredEdition(publication.editions).month;
-    renderEdition();
+async function loadBulletins() {
+  try {
+    const res = await fetch('/api/bulletins');
+    if (!res.ok) throw Error('Offline');
+    const latest: PublicBulletins = await res.json();
+    if (!(Date.parse(latest.checkedAt) >= Date.parse(publication.checkedAt)) || !latest.editions.length ||
+        !latest.editions.every(usableEdition) || (latest.priorEdition && !usableEdition(latest.priorEdition))) throw Error('Invalid bulletin data');
+    if (JSON.stringify(latest.editions) !== JSON.stringify(publication.editions) || latest.priorEdition) {
+      invalidateRow('Updated bulletin data is available. Look up your row again.');
+      const previous = month; publication = latest;
+      month = editionPicked && latest.editions.some(e => e.month === previous) ? previous : preferredEdition(publication.editions).month;
+      renderEdition();
+    }
+    emailEnabled = latest.emailEnabled === true;
+    mailStatus = emailEnabled ? '' : 'Email signup is currently paused.';
+  } catch {
+    emailEnabled = false;
+    mailStatus = 'We couldn’t load the latest update. Refresh the page to try again.';
   }
   updateMailAvailability();
-}).catch(() => { mailStatus = 'We couldn’t load the latest update. Refresh the page to try again.'; updateMailAvailability(); });
+}
+
+let calendarMonth = currentMonth();
+function checkRollover() {
+  const today = currentMonth();
+  if (today === calendarMonth) return;
+  calendarMonth = today;
+  editionPicked = false;
+  month = preferredEdition(publication.editions).month;
+  invalidateRow('A new month has started. Look up your row again.');
+  renderEdition();
+  void loadBulletins();
+}
+// Eastern midnight always falls on a whole UTC hour, including daylight time.
+function nextHour() {
+  const hour = 3600000;
+  setTimeout(() => { checkRollover(); nextHour(); }, hour - Date.now() % hour);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { checkRollover(); showNewEdition(); }
+});
+window.addEventListener('pageshow', event => {
+  if (event.persisted) { badge.hidden = true; checkRollover(); }
+});
+renderEdition();
+el<HTMLButtonElement>('lookup-button').disabled = false;
+void loadBulletins();
+nextHour();

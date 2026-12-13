@@ -1,14 +1,19 @@
 import { monthName, normalize, type BulletinNote, type Edition, type FilingChoice, type Group, type SourceVerification } from '../src/lib/bulletin.ts';
 
+// Strip inactive content before looking for links, tables or paragraphs. Doing it
+// only after matching the inner text would also accept commented-out decisions.
+export function activeMarkup(html:string) {
+  return html.replace(/<!--[\s\S]*?-->/g,'').replace(/<(script|style|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,' ');
+}
 export function plain(html: string) {
-  return html.replace(/<!--[\s\S]*?-->/g,'').replace(/<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>/gi,' ')
+  return activeMarkup(html)
     .replace(/<(?:br\b[^>]*|\/p|\/div)>/gi,' ').replace(/<[^>]*>/g,'')
     .replace(/&nbsp;|&#160;|&#xa0;/gi,' ').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'")
     .replace(/&(?:rsquo|lsquo);/gi,"'").replace(/&(?:ndash|mdash);/gi,'–').replace(/\s+/g,' ').replace(/([a-z])-\s+(?=[a-z])/gi,'$1-').trim();
 }
 const blockPattern = /<(p|li|h[1-6])\b[^>]*>([\s\S]*?)<\/\1>/gi;
 export function bulletinNotes(html: string): BulletinNote[] {
-  const blocks = [...html.matchAll(blockPattern)].map(m=>plain(m[2]));
+  const blocks = [...activeMarkup(html).matchAll(blockPattern)].map(m=>plain(m[2]));
   const notes: BulletinNote[] = [];
   let section = '';
   for (const text of blocks) {
@@ -31,13 +36,17 @@ export function bulletinNotes(html: string): BulletinNote[] {
   }
   return notes;
 }
+const namedMonth=/\b(?:January|February|March|April|May|June|July|August|September|October|November|December) 20\d\d\b/gi;
 export function uscisMonthlyLink(html:string,month:string,source:string) {
   const label = monthName(month).toLowerCase();
-  for (const a of html.matchAll(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
-    const url = new URL(a[1],source);
-    if (url.origin !== 'https://www.uscis.gov') continue;
-    if ((plain(a[2]).toLowerCase().includes(label) || url.pathname.endsWith(label.replace(' ','-'))) &&
-        /when-to-file|adjustment-of-status-filing-chart/.test(url.pathname) && url.href!==source) return url.href;
+  for (const a of activeMarkup(html).matchAll(/<a\b[^>]*\shref\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi)) {
+    let url:URL;
+    try { url = new URL(a[1],source); } catch { continue; }
+    if (url.origin !== 'https://www.uscis.gov' || url.username || url.password) continue;
+    if (!/when-to-file|adjustment-of-status-filing-chart/.test(url.pathname) || url.href===source) continue;
+    const evidence=plain(a[2])+' '+url.pathname.replaceAll('-',' ');
+    const dates=evidence.toLowerCase().match(namedMonth);
+    if (dates?.length && dates.every(date=>date===label)) return url.href;
   }
 }
 export function parseUscisGuidance(html:string,month:string,source:string,verifiedAt:string) {
@@ -47,25 +56,31 @@ export function parseUscisGuidance(html:string,month:string,source:string,verifi
 export function inspectUscisGuidance(html:string,month:string,source:string,verifiedAt:string) {
   const choices: Partial<Record<Group,FilingChoice>> = {};
   const pending: Partial<Record<Group,SourceVerification>> = {};
-  const blocks=[...html.matchAll(blockPattern)].map(m=>plain(m[2]));
   const target=monthName(month).toLowerCase();
-  const namedMonth=/\b(?:January|February|March|April|May|June|July|August|September|October|November|December) 20\d\d\b/gi;
-  let period='', group:Group|undefined;
+  let period='', group:Group|undefined, decisionMonth:string|undefined;
   const exceptionPeriods=new Set<string>();
   const statements: Record<Group,string[]>={family:[],employment:[]};
-  for (const block of blocks) {
+  for (const match of activeMarkup(html).matchAll(blockPattern)) {
+    const block=plain(match[2]);
+    const heading=/^h/i.test(match[1]);
     const dates=[...new Set(block.toLowerCase().match(namedMonth) ?? [])];
-    if(dates.length>1) continue;
+    if(dates.length>1) {
+      if(heading) { period=''; group=undefined; decisionMonth=undefined; }
+      continue;
+    }
     const date=dates[0];
     const family=/family.sponsored/i.test(block), employment=/employment.based/i.test(block);
     const directGroup:Group|undefined=family===employment?undefined:family?'family':'employment';
     const pendingText=/(?:has not yet (?:confirmed|announced|determined|designated|selected)|(?:chart (?:choice|selection|determination)|filing charts?).{0,35}(?:pending|has not yet been (?:announced|determined|confirmed)))/i.test(block) &&
       /(?:which chart|filing chart|chart (?:choice|selection|determination))/i.test(block);
-    if (date && /filing charts|when to file|visa bulletin for/i.test(block) && !/must use|may use/i.test(block) && !pendingText) {
-      period=date;
+    const section=/filing charts|when to file|visa bulletin for/i.test(block);
+    const monthHeading = date ? heading || section : heading && section && !directGroup;
+    if (monthHeading && !/must use|may use/i.test(block) && !pendingText) {
+      period=date ?? '';
       group=undefined;
     }
-    if (directGroup && /for (?:all )?(?:family.sponsored|employment.based)/i.test(block)) group=directGroup;
+    if (heading || directGroup && group!==directGroup) decisionMonth=undefined;
+    if (directGroup && (heading || /for (?:all )?(?:family.sponsored|employment.based)|must use|may use/i.test(block))) group=directGroup;
     const applicableGroups:Group[]=directGroup?[directGroup]:family&&employment?['family','employment']:group?[group]:['family','employment'];
     if ((date ?? period)===target && pendingText) {
       for(const preferenceGroup of applicableGroups) pending[preferenceGroup]={source,verifiedAt};
@@ -75,7 +90,13 @@ export function inspectUscisGuidance(html:string,month:string,source:string,veri
       for(const preferenceGroup of directGroup?[directGroup]:['family','employment']) exceptionPeriods.add((date ?? period)+'/'+preferenceGroup);
       continue;
     }
-    if (group && (date ?? period)===target && /must use|may use|except|however/i.test(block)) statements[group].push(block);
+    if (applicableGroups.length===1 && /must use|may use|except|however/i.test(block)) {
+      // Carry an explicit date into an exception paragraph for the same group
+      // without using it as evidence for the other group's decision.
+      const continuation=/^(?:except|however|but)\b/i.test(block);
+      decisionMonth=date ?? (continuation ? decisionMonth : undefined) ?? period;
+      if (decisionMonth===target) statements[applicableGroups[0]].push(block);
+    }
   }
   // An ambiguous announcement still rules out replacing it with a linked page.
   const hasAnnouncement=Object.keys(pending).length>0 ||
@@ -95,9 +116,10 @@ export function inspectUscisGuidance(html:string,month:string,source:string,veri
         'EB-5 Unreserved','EB-5 Rural','EB-5 High Unemployment','EB-5 Infrastructure'];
       const pattern=new RegExp('(?:except(?: for)?|however,?)\\s+('+categories.join('|')+')\\s+(?:applicants?\\s+)?(?:must|may) use (?:the )?(Final Action Dates|Dates for Filing) chart(?=[.!]|$)','gi');
       const matched=[...text.matchAll(pattern)];
-      if (matched.length!==1 || base.length>2) continue;
+      if (matched.length!==1 || base.length>2 || matched[0].index<=base[0].index) continue;
       const [ , row, chart ]=matched[0];
       const category=categories.find(c=>normalize(c)===normalize(row))!;
+      if (category.startsWith('EB-') !== (g==='employment')) continue;
       decision.overrides={[category]:kind(chart)};
     }
     decision.currentOrLaterFinal=finalException(g);

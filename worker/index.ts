@@ -70,7 +70,7 @@ export default {
       if (!['/api/subscribe','/api/manage'].includes(url.pathname)) return reply(404);
       if (request.method !== 'POST') return reply(405);
       if (request.headers.get('Origin') !== url.origin) return reply(403);
-      if (!request.headers.get('Content-Type')?.startsWith('application/json')) return reply(415);
+      if (request.headers.get('Content-Type')?.split(';',1)[0].trim().toLowerCase() !== 'application/json') return reply(415);
       if (Number(request.headers.get('Content-Length')) > 2048) return reply(413);
       const bytes = await readRequest(request);
       if (bytes===null) return reply(413);
@@ -81,28 +81,32 @@ export default {
         const result=await manage(body,env);
         return reply(result.code,result.data);
       }
-      const code=url.pathname==='/api/manage'?await requestManagement(body,env):await subscribe(body,env);
-      if (code === 202) ctx.waitUntil(deliver(env));
+      const onQueued=(id:number)=>ctx.waitUntil(deliver(env,undefined,id));
+      const code=url.pathname==='/api/manage'?await requestManagement(body,env,onQueued):await subscribe(body,env,onQueued);
       return reply(code);
     } catch { return reply(503); }
   },
   async scheduled(event: ScheduledController, env: Env) {
     if(env.PUBLIC_ENABLED!=='true' || !operatorDetails(env)) return;
-    try {
-      if((env.CHECK_STATE==='true' || env.CHECK_USCIS==='true') && sourceDue(event.scheduledTime)) await refresh(env);
+    // Keep stages ordered, but let queued mail progress even if an earlier
+    // operation fails. Report errors to the scheduler after all stages finish.
+    const errors:unknown[]=[];
+    const run=async (task:()=>Promise<unknown>)=>{
+      try { await task(); } catch(error) { errors.push(error); }
+    };
+    if((env.CHECK_STATE==='true' || env.CHECK_USCIS==='true') && sourceDue(event.scheduledTime)) await run(()=>refresh(env));
+    if (new Date(event.scheduledTime).getUTCMinutes()===0) {
+      const now=Date.now(), receiptCutoff=now-30*24*hour;
+      await run(()=>env.DB.batch([
+        env.DB.prepare('DELETE FROM mail WHERE sent_at<? OR delivery_uncertain_at<?').bind(receiptCutoff,receiptCutoff),
+        env.DB.prepare('DELETE FROM subscriptions WHERE confirmed_at IS NULL AND requested_at<=?').bind(now-confirmationLifetime),
+        env.DB.prepare('DELETE FROM subscription_links WHERE expires_at<=?').bind(now),
+        env.DB.prepare('DELETE FROM signup_cooldown WHERE requested_at<=?').bind(now-hour)
+      ]));
     }
-    finally {
-      if (new Date(event.scheduledTime).getUTCMinutes()===0) {
-        const now=Date.now(), receiptCutoff=now-30*24*hour;
-        await env.DB.batch([
-          env.DB.prepare('DELETE FROM mail WHERE sent_at<? OR delivery_uncertain_at<?').bind(receiptCutoff,receiptCutoff),
-          env.DB.prepare('DELETE FROM subscriptions WHERE confirmed_at IS NULL AND requested_at<=?').bind(now-confirmationLifetime),
-          env.DB.prepare('DELETE FROM subscription_links WHERE expires_at<=?').bind(now),
-          env.DB.prepare('DELETE FROM signup_cooldown WHERE requested_at<=?').bind(now-hour)
-        ]);
-      }
-      await expandRevision(env);
-      await deliver(env);
-    }
+    await run(()=>expandRevision(env));
+    await run(()=>deliver(env));
+    if(errors.length===1) throw errors[0];
+    if(errors.length) throw new AggregateError(errors,'Multiple scheduled operations failed');
   }
 } satisfies ExportedHandler<Env>;

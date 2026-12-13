@@ -7,7 +7,7 @@ import seed from '../src/data/verified.json' with {type:'json'};
 import { mergeUscisGuidance, parseUscisGuidance } from '../worker/guidance.ts';
 import { uscisUrl } from '../src/lib/bulletin.ts';
 import { discover, parseEdition } from '../worker/source.ts';
-import { archiveQuery, publicationWrites, type Write } from '../src/lib/publication-update.ts';
+import { archiveQuery, readHistory, publicationWrites, type Write } from '../src/lib/publication-update.ts';
 import type { Publication } from '../src/lib/bulletin.ts';
 import { verifyImport } from './verify-import.ts';
 
@@ -54,7 +54,8 @@ const uscisOnly=values['uscis-only']===true;
 const next:Publication=values.bundled?seed:uscisOnly
   ? {checkedAt:checkedTime().toISOString(),editions:structuredClone(previous.editions)}
   : readState();
-const history=query(statementText(archiveQuery(next.editions))).map((r:{edition:string})=>JSON.parse(r.edition)) as Publication['editions'];
+const missing=next.editions.filter(e=>!previous.editions.some(p=>p.month===e.month));
+const history=readHistory(query(statementText(archiveQuery(next.editions))),missing);
 if(!values.bundled){
   let verifiedChoice=false;
   for(const edition of next.editions){

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import seed from '../src/data/verified.json' with { type: 'json' };
-import { categories, columnFor, compareDate, fallbackColumn, fullDate, isoCutoff, monthName, preferredEdition, previousMonth, readCell } from '../src/lib/bulletin.ts';
+import { categories, columnFor, compareDate, countries, fallbackColumn, fullDate, isoCutoff, monthName, preferredEdition, previousMonth, readCell, type Edition } from '../src/lib/bulletin.ts';
 
 test('the lookup and email use the same calendar month across New Year', t => {
   t.mock.timers.enable({apis:['Date'], now:Date.parse('2027-01-01T04:59:59Z')});
@@ -15,12 +15,22 @@ test('the lookup and email use the same calendar month across New Year', t => {
 });
 
 test('all verified chart rows have one valid cell per official column', () => {
-  for (const e of seed.editions) for (const group of [e.family, e.employment]) for (const chart of Object.values(group)) {
+  const editions:Edition[]=seed.editions;
+  for (const e of editions) for (const group of [e.family, e.employment]) for (const chart of Object.values(group)) {
     for (const row of Object.values(chart.rows)) {
       assert.equal(row.length, chart.columns.length);
       assert(row.every(v => v === 'C' || v === 'U' || isoCutoff(v)));
     }
   }
+});
+test('country labels resolve when a chart spells out an ampersand or combines countries',()=>{
+  for (const [code,label] of countries) {
+    const name=label.replaceAll('&','and');
+    assert.equal(columnFor([fallbackColumn,name],code,false),name);
+  }
+  const columns=[fallbackColumn,'El Salvador, Guatemala and Honduras'];
+  for(const country of ['SV','GT','HN']) assert.equal(columnFor(columns,country,false),columns[1]);
+  assert.equal(columnFor(columns,'NP',false),fallbackColumn);
 });
 test('country resolution follows each chart and preserves manual choices', () => {
   const columns = seed.editions[0].family.final.columns;

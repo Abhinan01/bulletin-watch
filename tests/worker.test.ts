@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync, readdirSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import { database } from './d1.ts';
 import seed from '../src/data/verified.json' with { type:'json' };
 import { monthName, indexUrl, uscisUrl } from '../src/lib/bulletin.ts';
 import { TERMS_VERSION } from '../src/lib/terms.ts';
@@ -40,28 +40,10 @@ test('official index links roll over the year and the parser rejects incomplete 
     assert.throws(()=>parseEdition(html.replace('22JAN21','31FEB24'),e.month,e.source));
     assert.throws(()=>parseEdition(html.replace('F2B','F1'),e.month,e.source));
     assert.throws(()=>parseEdition(html,'2027-01',e.source));
+    assert.throws(()=>parseEdition('<title>Visa Bulletin for January 2027</title>'+html,e.month,e.source),/month mismatch/);
+    assert.throws(()=>parseEdition(html.replace('2026','20260'),e.month,e.source),/month mismatch/);
   }
 });
-function database(lastMigration='9999') {
-  const db=new DatabaseSync(':memory:');
-  db.exec('PRAGMA foreign_keys=ON');
-  for(const name of readdirSync('migrations').filter(name=>name<lastMigration).sort()) db.exec(readFileSync('migrations/'+name,'utf8'));
-  function prepare(sql:string, args: any[] = []) {
-    const stmt=db.prepare(sql);
-    return {
-      bind:(...values:any[])=>prepare(sql,values),
-      first:(column?:string)=>{const row=stmt.get(...args);return column ? row?.[column] ?? null : row ?? null;},
-      all:()=>({results:stmt.all(...args)}),
-      run:()=>({meta:stmt.run(...args)})
-    };
-  }
-  const env={ DB:{prepare, batch:(items:any[])=>{
-    db.exec('BEGIN');
-    try { const result=items.map(i=>i.run()); db.exec('COMMIT'); return result; }
-    catch(e) {db.exec('ROLLBACK');throw e;}
-  }},MAIL_ENABLED:'true',MAILAPP_URL:'https://script.google.com/macros/s/example/exec',MAILAPP_SECRET:'development fixture only'.repeat(2),PUBLIC_ORIGIN:'https://example.example.workers.dev',OPERATOR_NAME:'Fixture operator',OPERATOR_EMAIL:'operator@fixture.test'} as unknown as Env;
-  return {db,env};
-}
 function testInbox(env:Env) {
   const messages:Outgoing[]=[];
   const flush=()=>deliver(env,async(_,message)=>{messages.push(message);});
@@ -388,7 +370,8 @@ function browserFixture(handle:(url:string)=>{status:number;html?:string;finalUr
     assert.equal(action,'content');assert.equal(options.cacheTTL,0);
     assert.deepEqual(options.allowResourceTypes,['document']);
     assert.equal(options.setJavaScriptEnabled,false);
-    const url=options.url!;
+    assert('url' in options && options.url);
+    const url=options.url;
     calls.push(url);
     const page=handle(url);
     return Response.json({success:true,result:page.html??'',meta:{status:page.status,finalUrl:page.finalUrl??url,

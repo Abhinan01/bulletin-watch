@@ -1,8 +1,8 @@
 import { renderAlert } from '../src/lib/email.ts';
-import { eventFor } from '../src/lib/changes.ts';
-import { archiveQuery, publicationWrites } from '../src/lib/publication-update.ts';
+import { editionFacts, eventFor } from '../src/lib/changes.ts';
+import { archivedEdition, archiveQuery, readHistory, publicationWrites } from '../src/lib/publication-update.ts';
 import seed from '../src/data/verified.json' with { type: 'json' };
-import { currentMonth, isoCutoff, paths, previousMonth } from '../src/lib/bulletin.ts';
+import { currentMonth, paths, previousMonth } from '../src/lib/bulletin.ts';
 import { mergeUscisGuidance } from './guidance.ts';
 import type { Edition, Group, Publication } from '../src/lib/bulletin.ts';
 export interface Env extends Cloudflare.Env { MAILAPP_SECRET?: string; MAILAPP_URL?: string }
@@ -28,32 +28,37 @@ export async function archivedPriorEdition(db: D1Database, editions: Edition[]):
   if (!editions.some(e => e.month === current) || editions.some(e => e.month === prior)) return;
   try {
     const payload = await db.prepare('SELECT edition FROM edition_history WHERE month=?').bind(prior).first<string>('edition');
-    if (!payload) return;
-    const archived: Edition = JSON.parse(payload);
-    if (archived.month !== prior || !archived.verifiedAt || !Number.isFinite(Date.parse(archived.verifiedAt))) return;
-    if (!archived.source.startsWith('https://travel.state.gov/')) return;
-    for (const group of [archived.family, archived.employment]) {
-      for (const chart of [group.filing, group.final]) {
-        if (!Array.isArray(chart.columns) || !chart.columns.length ||
-            !chart.columns.every(column => typeof column === 'string' && column.trim())) return;
-        const rows = Object.values(chart.rows);
-        if (!rows.length || rows.some(values => !Array.isArray(values) || values.length !== chart.columns.length ||
-            values.some(value => typeof value !== 'string' || !['C', 'U'].includes(value) && !isoCutoff(value)))) return;
-      }
-    }
-    return archived;
+    return payload ? archivedEdition(prior,payload) : undefined;
   } catch {
     // A missing or unreadable archive should never hide the latest bulletin.
     return;
   }
 }
 export async function publish(db: D1Database, next: Publication, observed?:Publication) {
-  const baseline=await db.prepare('INSERT OR IGNORE INTO publication VALUES(1,?,?)').bind(next.checkedAt,JSON.stringify(next)).run();
-  if(baseline.meta.changes) return;
   const previous = observed ?? await latest(db);
-  const historyQuery=archiveQuery(next.editions);
-  const archive=await db.prepare(historyQuery.sql).bind(...historyQuery.values).all<{edition:string}>();
-  const history:Edition[]=archive.results.map(r=>JSON.parse(r.edition));
+  // latest returns the bundled object when there is no saved publication.
+  // Let D1 arbitrate concurrent first checks and explicitly imported baselines.
+  if(previous===initial) {
+    const baseline=await db.prepare('INSERT OR IGNORE INTO publication VALUES(1,?,?)').bind(next.checkedAt,JSON.stringify(next)).run();
+    if(baseline.meta.changes) return;
+  }
+  if (!(Date.parse(next.checkedAt)>Date.parse(previous.checkedAt))) return;
+  // New editions may have been listed before. A later USCIS announcement
+  // can also need a comparison after the prior month leaves the index.
+  const missing=next.editions.filter(e=>!previous.editions.some(p=>p.month===e.month));
+  const needsHistory=next.editions.filter(e=>{
+    const old=previous.editions.find(p=>p.month===e.month);
+    if(!old) return true;
+    const prior=previousMonth(e.month);
+    return !previous.editions.some(p=>p.month===prior) && !next.editions.some(p=>p.month===prior) &&
+      editionFacts(e)!==editionFacts(old);
+  });
+  let history:Edition[]=[];
+  if(needsHistory.length) {
+    const query=archiveQuery(needsHistory);
+    const archive=await db.prepare(query.sql).bind(...query.values).all<{month:string;edition:string}>();
+    history=readHistory(archive.results,missing);
+  }
   const editions=next.editions.map(edition=>{
     if(previous.editions.some(e=>e.month===edition.month)) return edition;
     const old=history.find(e=>e.month===edition.month);
@@ -82,9 +87,16 @@ export async function expandRevision(env: Env) {
   if (!r) return;
   const { results } = await env.DB.prepare('SELECT id,pref_group,category,area,manual,path FROM subscriptions WHERE id>? AND confirmed_at<=? AND changed_at<=? ORDER BY id LIMIT 20').bind(r.cursor,r.created,r.created).all<RevisionSelection>();
   const current=JSON.parse(r.edition), previous=r.previous ? JSON.parse(r.previous) : undefined;
-  const jobs = results.filter(s=>eventFor(current,previous,s)).map(s=>env.DB.prepare('INSERT OR IGNORE INTO mail(subscriber,event) SELECT id,? FROM subscriptions WHERE id=? AND confirmed_at<=? AND changed_at<=?')
-    .bind('revision-'+r.id,s.id,r.created,r.created));
-  jobs.push(env.DB.prepare('UPDATE revisions SET cursor=?,done=? WHERE id=? AND cursor=?')
+  const ids = results.filter(s=>eventFor(current,previous,s)).map(s=>s.id);
+  // Recheck eligibility at insertion, then advance the cursor in the same
+  // transaction. Competing invocations cannot insert after the cursor moves.
+  const jobs:D1PreparedStatement[]=[];
+  if(ids.length) jobs.push(env.DB.prepare(`INSERT OR IGNORE INTO mail(subscriber,event)
+    SELECT id,? FROM subscriptions WHERE id IN (${ids.map(()=>'?').join(',')})
+      AND confirmed_at<=? AND changed_at<=?
+      AND EXISTS(SELECT 1 FROM revisions WHERE id=? AND cursor=? AND done=0)
+    ORDER BY id`).bind('revision-'+r.id,...ids,r.created,r.created,r.id,r.cursor));
+  jobs.push(env.DB.prepare('UPDATE revisions SET cursor=?,done=? WHERE id=? AND cursor=? AND done=0')
     .bind(results.at(-1)?.id ?? r.cursor, Number(results.length < 20), r.id, r.cursor));
   await env.DB.batch(jobs);
 }

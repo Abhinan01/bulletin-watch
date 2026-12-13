@@ -10,7 +10,8 @@ export function renderAlert({edition:e,original,prior,selection:s,origin,token,c
   const event=eventFor(e,original,s);
   if (!event) return;
   const correction=event==='correction', followup=event==='uscis';
-  const comparison=correction?original:prior;
+  const priorMonth=previousMonth(e.month);
+  const comparison=correction?original:prior?.month===priorMonth?prior:undefined;
   const previous=comparison && selectionFacts(comparison,s);
   const facts=selectionFacts(e,s);
   const month=monthName(e.month);
@@ -19,7 +20,7 @@ export function renderAlert({edition:e,original,prior,selection:s,origin,token,c
   const prefix=correction?'Correction · ':followup?'USCIS chart update · ':'';
   const subject=(example?'[Example] ':'')+prefix+month+' Visa Bulletin | '+s.category+' | '+country;
   const rows=(['filing','final'] as const).map(k=>[chartNames[k],fullDate(previous?.[k].value),fullDate(facts[k].value),movement(previous?.[k].value,facts[k].value)]);
-  const prevMonthName=monthName(previousMonth(e.month));
+  const prevMonthName=monthName(priorMonth);
   const bothUnchanged=rows.every(r=>r[3]==='No change');
   let changes:string;
   if (!previous) changes='we could not verify the previous month’s cutoffs';

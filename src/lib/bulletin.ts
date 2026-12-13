@@ -37,9 +37,14 @@ const employmentNames: [RegExp, string, string][] = [
   [/infrastructure/i, 'EB-5 Infrastructure', 'Infrastructure project investors']
 ];
 export function category(label: string) {
-  if (familyNames[label]) return { id: label, name: familyNames[label] };
+  if (Object.hasOwn(familyNames,label)) return { id: label, name: familyNames[label] };
   const spec = employmentNames.find(([pattern]) => pattern.test(label));
   return spec ? { id: spec[1], name: spec[2] } : { id: label, name: 'See official row description' };
+}
+export function completeCategories(group: Group, ids: Set<string>) {
+  return group === 'family'
+    ? Object.keys(familyNames).every(id => ids.has(id))
+    : employmentNames.every(([,id]) => ids.has(id));
 }
 export function categories(edition: Edition, group: Group) {
   const labels = new Set([...Object.keys(edition[group].final.rows), ...Object.keys(edition[group].filing.rows)]);
@@ -50,11 +55,14 @@ const ISO = 'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG B
 const names = new Intl.DisplayNames(['en'], { type: 'region' });
 const overrides: Record<string, string> = { CN: 'China (mainland born)', HK: 'Hong Kong', MO: 'Macau' };
 export const countries = new Map(ISO.split(' ').map(code => [code, overrides[code] ?? names.of(code)!]));
+export const areaKey = (value: string) => normalize(value.replaceAll('&',' and '));
 export function columnFor(columns: string[], area: string, manual: boolean) {
-  if (manual) return columns.find(col => normalize(col) === normalize(area));
+  if (manual) return columns.find(col => areaKey(col) === areaKey(area));
   const country = countries.get(area);
   if (!country) return;
-  const match = columns.find(col => col.split(/,|\band\b|\//i).some(part => normalize(part) === normalize(country)));
+  const key = areaKey(country);
+  const match = columns.find(col => areaKey(col) === key) ??
+    columns.find(col => col.split(/,|\band\b|&|\//i).some(part => areaKey(part) === key));
   return match ?? columns.find(col => normalize(col) === normalize(fallbackColumn));
 }
 export function readCell(chart: Chart, id: string, area: string, manual: boolean) {
@@ -75,7 +83,9 @@ export function compareDate(raw: string | undefined, priority: string) {
   if (!priority || !raw) return '';
   if (raw === 'C') return 'Current for all priority dates.';
   if (raw === 'U') return 'Unavailable for all priority dates.';
-  return priority < isoCutoff(raw)! ? 'Your date is earlier than this cutoff.' : 'Your date is on or after this cutoff.';
+  const cutoff = isoCutoff(raw);
+  if (!cutoff) return '';
+  return priority < cutoff ? 'Your date is earlier than this cutoff.' : 'Your date is on or after this cutoff.';
 }
 export function monthName(month: string) {
   return new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(month + '-01T12:00:00Z'));
@@ -142,12 +152,43 @@ export function uscisGuide(month: string, category: string, facts: ReturnType<ty
 }
 
 export function movement(before?:string,after?:string) {
-  if (!before || !after) return 'Comparison unavailable';
+  const from = before && isoCutoff(before), to = after && isoCutoff(after);
+  if ((!from && before !== 'C' && before !== 'U') || (!to && after !== 'C' && after !== 'U')) return 'Comparison unavailable';
   if (before===after) return 'No change';
   if (after==='C') return 'Became current';
   if (after==='U') return 'Became unavailable';
   if (before==='U') return 'Became available with a cutoff';
   if (before==='C') return 'Changed from current to a cutoff';
-  const days=(Date.parse(isoCutoff(after)!)-Date.parse(isoCutoff(before)!))/86400000;
+  const days=(Date.parse(to!)-Date.parse(from!))/86400000;
   return 'Moved '+(days>0?'forward ':'back ')+Math.abs(days)+(Math.abs(days)===1?' day':' days');
+}
+
+// Validate snapshots at the browser and archive boundaries. A malformed response
+// must never replace readable charts or supply an unofficial reference link.
+export function usableEdition(e: Edition): boolean {
+  const validTime = (value: string) => typeof value === 'string' && Number.isFinite(Date.parse(value));
+  const validSource = (v: SourceVerification) => typeof v?.source === 'string' && v.source.startsWith('https://www.uscis.gov/') && validTime(v.verifiedAt);
+  const kind = (value: Kind) => value === 'filing' || value === 'final';
+  if (!e || typeof e.month !== 'string' || !/^\d{4}-(0[1-9]|1[012])$/.test(e.month) || typeof e.source !== 'string' || !e.source.startsWith('https://travel.state.gov/') ||
+      (e.verifiedAt !== undefined && !validTime(e.verifiedAt))) return false;
+  if (e.notes !== undefined && (!Array.isArray(e.notes) || !e.notes.every(n =>
+      typeof n?.category === 'string' && typeof n.text === 'string' && (n.column === undefined || typeof n.column === 'string')))) return false;
+  for (const group of ['family','employment'] as const) {
+    const choice = e.uscis?.[group], pending = e.uscisPending?.[group];
+    if (pending && !validSource(pending)) return false;
+    if (choice && (!validSource(choice) || !kind(choice.chart) || !Object.values(choice.overrides ?? {}).every(kind) ||
+        (choice.currentOrLaterFinal !== undefined && typeof choice.currentOrLaterFinal !== 'boolean'))) return false;
+    for (const chart of [e[group]?.filing, e[group]?.final]) {
+      if (!Array.isArray(chart?.columns) || !chart.columns.length || !chart.rows ||
+          !chart.columns.every(col => typeof col === 'string' && col.trim())) return false;
+      const columns = new Set(chart.columns.map(areaKey));
+      if (columns.size !== chart.columns.length || !columns.has(normalize(fallbackColumn))) return false;
+      const ids = new Set(Object.keys(chart.rows).map(label => category(label).id));
+      const rows = Object.values(chart.rows);
+      if (!completeCategories(group,ids) || ids.size !== rows.length ||
+          !rows.every(row => Array.isArray(row) && row.length === chart.columns.length &&
+          row.every(v => typeof v === 'string' && (v === 'C' || v === 'U' || isoCutoff(v))))) return false;
+    }
+  }
+  return true;
 }
