@@ -130,6 +130,8 @@ test('private confirmation links, quota exhaustion and recovery without address 
   t.mock.timers.tick(31*60000);
   await inbox.flush();assert.equal(inbox.messages.length,1);
   const confirmation=inbox.link(inbox.messages[0].body,'confirm');
+  assert.match(inbox.messages[0].body,/EB-2 · Nepal · Adjustment of status with USCIS/);
+  assert.match(inbox.messages[0].body,/Confirm email alerts.*48 hours/);
   const stored=db.prepare('SELECT digest,expires_at FROM subscription_links').get()!;
   assert.equal(stored.digest,await tokenDigest(confirmation));
   assert.notEqual(stored.digest,confirmation);
@@ -138,13 +140,14 @@ test('private confirmation links, quota exhaustion and recovery without address 
   assert.equal((await manage({action:'preferences',token:confirmation},env)).code,410);
   assert.equal((await manage({action:'confirm',token:confirmation},env)).code,200);
   assert.equal((await manage({action:'confirm',token:confirmation},env)).code,410);
-  assert.equal(db.prepare('SELECT consent_version FROM subscriptions').get()?.consent_version,'alerts-v1');
+  assert.equal(db.prepare('SELECT consent_version FROM subscriptions').get()?.consent_version,'alerts-v2');
   assert.equal(await subscribe(signup,env),202);
   await inbox.flush();assert.equal(inbox.messages.length,1);
   t.mock.timers.tick(hour);
   assert.equal(await subscribe(signup,env),202);
   await inbox.flush();
   const recovery=inbox.link(inbox.messages[1].body,'preferences');
+  assert.match(inbox.messages[1].body,/EB-2 · Nepal · Adjustment of status with USCIS/);
   assert.equal((await manage({action:'preferences',token:recovery},env)).code,200);
   await subscribe({...signup,email:'pending@example.invalid'},env);
   await inbox.flush();

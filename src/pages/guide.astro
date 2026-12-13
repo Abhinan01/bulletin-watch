@@ -2,12 +2,28 @@
 import Publication from '../layouts/Publication.astro';
 import { indexUrl, uscisUrl } from '../lib/bulletin';
 ---
-<Publication title="Reading guide" active="Reading guide"><article class="prose"><h1>Reading the bulletin</h1>
-<p class="intro">Choose the bulletin month, category and chargeability for the row you want to read. On the lookup form, accept the terms and select <strong>Look up bulletin</strong> to see both chart entries. If you change your selection, run the lookup again.</p>
-<h2>Compare your priority date</h2><p>A priority date must be <strong>earlier than</strong> the listed cutoff. A date equal to the cutoff has yet to cross it. “C” means current for every priority date. “U” means visa numbers are unavailable.</p>
-<h2>Which chart applies?</h2><p><strong>Adjustment of status.</strong> USCIS announces which chart applicants may use to file each month, separately for family and employment preferences. Check its selection before filing.</p><a href={uscisUrl} target="_blank" rel="noopener">USCIS monthly filing charts ↗</a>
-<p><strong>Consular processing.</strong> The Dates for Filing chart helps indicate when documents may be requested. Follow the National Visa Center’s instructions. The Final Action Dates chart governs visa number availability.</p>
-<h2>Choose your chargeability</h2><p>Chargeability usually follows your country of birth. Exceptions can involve a spouse or parent. When you know your official chart column, use “Choose chart column” in the lookup.</p>
-<a href="https://fam.state.gov/fam/09FAM/09FAM050302.html" target="_blank" rel="noopener">State Department chargeability guidance ↗</a>
-<h2>Check the monthly notes</h2><p>Cutoffs can move backward, and special categories may have additional restrictions or expiration dates. Read the notes below the charts in the bulletin for the applicable month.</p><a href={indexUrl} target="_blank" rel="noopener">Official Visa Bulletin index ↗</a>
-</article></Publication>
+<Publication title="Reading guide" active="Reading guide">
+  <article class="prose">
+    <h1>Reading the bulletin</h1>
+    <p class="intro">The U.S. Visa Bulletin lists cutoff dates for family-sponsored and employment-based immigrant visas. Each date applies to a specific month, visa category and country or area of chargeability.</p>
+
+    <h2>Find your row</h2>
+    <p>Open the <a href="/">bulletin lookup</a>. <strong>Current</strong> shows this month’s bulletin. <strong>Upcoming</strong> shows next month’s bulletin once we verify it. Check the month before comparing dates.</p>
+    <p>Choose your preference group and the exact category listed in your case documents. Some categories have separate rows. For example, EB-3 Other Workers can have different dates from EB-3 Skilled Workers and Professionals.</p>
+    <p id="chargeability">Your <strong>country of chargeability</strong> is usually where you were born. Some exceptions involve a spouse or parent. We show the official chart column that matches your selection. If you already know the column, select <strong>Choose chart column</strong>.</p>
+    <p><a href="https://fam.state.gov/fam/09FAM/09FAM050302.html" target="_blank" rel="noopener noreferrer">State Department guidance on chargeability ↗</a></p>
+    <p>Select your processing path. You can enter a priority date for a private comparison or leave it blank. Review the <a href="/terms/">Terms of Service</a>. If you agree, check the box and select <strong>Look up bulletin</strong>. Repeat the lookup after changing a selection.</p>
+
+    <h2>Compare your priority date</h2>
+    <p><strong>A date</strong> is a strict cutoff. Your priority date must be earlier. For example, with a cutoff of July 1, 2024, June 30 is earlier. July 1 and July 2 do not meet that cutoff.</p>
+    <p><strong>Current (C)</strong> means the chart has no priority date cutoff for that entry.</p>
+    <p><strong>Unavailable (U)</strong> in a chart means no visa numbers are available for that entry. “Unavailable” on the Upcoming tab simply means we have no verified bulletin to show for next month.</p>
+    <p>When we have both months, the table shows how each cutoff changed. A date can move forward, stay the same or move backward. The comparison alone cannot establish eligibility or predict an interview or approval.</p>
+
+    <h2>Which chart applies?</h2>
+    <p><strong>Adjustment of status.</strong> U.S. Citizenship and Immigration Services (USCIS) announces which chart applies to each preference group each month. Check the <a href={uscisUrl} target="_blank" rel="noopener noreferrer">USCIS filing charts ↗</a> for your month, group and any exceptions. The announcement may come after the bulletin.</p>
+    <p><strong>Consular processing.</strong> The Dates for Filing chart indicates when the National Visa Center (NVC) may request documents. Follow the instructions the NVC sends for your case. The Final Action Dates chart shows when a visa number may be available.</p>
+    <p><strong>Just tracking.</strong> You can compare both charts over time. Each chart describes a different stage, so the dates can differ.</p>
+    <p>Check the notes in the <a href={indexUrl} target="_blank" rel="noopener noreferrer">official Visa Bulletin ↗</a> for any restrictions or expiration dates that apply to your category.</p>
+  </article>
+</Publication>

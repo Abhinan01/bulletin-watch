@@ -1,3 +1,4 @@
+import { countries, paths } from '../src/lib/bulletin.ts';
 import { validSelection } from './selection.ts';
 import { sendMail, type Transport } from './relay.ts';
 import { latest, renderQueuedAlert, type Env, type Subscriber } from './store.ts';
@@ -5,7 +6,7 @@ import { operatorDetails } from './operator.ts';
 import { confirmationLifetime, hour, managementLifetime, privateKey, tokenDigest, tokenPattern } from './links.ts';
 import { TERMS_VERSION } from '../src/lib/terms.ts';
 
-const consentVersion='alerts-v1';
+const consentVersion='alerts-v2';
 const closed=Number.MAX_SAFE_INTEGER;
 
 export function mailReady(env: Env) {
@@ -130,18 +131,20 @@ const activeJob=`FROM mail m JOIN subscriptions s ON s.id=m.subscriber
 
 async function outgoing(env:Env,job:Queued,token:string) {
   const link=env.PUBLIC_ORIGIN+'/manage/#';
+  const selection = job.category + ' · ' + (job.manual ? job.area : countries.get(job.area) ?? job.area) + ' · ' + paths[job.path];
   if(job.event==='confirm') return {
     subject:'Confirm your Bulletin Watch subscription',
-    body:['You requested Bulletin Watch alerts for '+job.category+'.',
-      'Confirm to receive each monthly bulletin and changes to this selection.',
-      'Confirm within 48 hours of your signup request: '+link+'confirm/'+token,
-      'If you did not request this email, you can ignore it.'].join('\n\n'),html:''
+    body:['You requested email alerts from Bulletin Watch for this selection.',selection,
+      'Open this private link and select “Confirm email alerts” within 48 hours of your request.\n'+link+'confirm/'+token,
+      'Once you confirm, you’ll receive each new monthly bulletin, even if your dates stay the same, and updates that affect your selection. You can unsubscribe from any alert.',
+      'If you didn’t request these alerts, ignore this email. Alerts start only after you confirm.'].join('\n\n'),html:''
   };
   if(job.event==='manage') return {
-    subject:'Your Bulletin Watch management link',
-    body:['Use this private link to manage alerts for '+job.category+'.',
-      'Manage preferences: '+link+'preferences/'+token,'Unsubscribe: '+link+'unsubscribe/'+token,
-      'These links expire in 90 days. If you did not request them, you can ignore this message.'].join('\n\n'),html:''
+    subject:'Manage your Bulletin Watch alerts',
+    body:['Your Bulletin Watch alerts are active for this selection.',selection,
+      'Use this link to change your preferences or delete all subscriptions for this email address.\n'+link+'preferences/'+token,
+      'To stop alerts for this selection only, open this link and select “Unsubscribe”.\n'+link+'unsubscribe/'+token,
+      'These links are private and expire after 90 days. If you didn’t request this email, ignore it. Your preferences will stay the same.'].join('\n\n'),html:''
   };
   return renderQueuedAlert(env,job.event,job,token);
 }

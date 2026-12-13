@@ -1,10 +1,10 @@
 Subject: [Example] July 2030 Visa Bulletin | EB-2 | Nepal
 
-EXAMPLE DATA · Local email preview
+EXAMPLE DATA · Bulletin Watch
 
 What changed for my selection?
 
-The State Department published the July 2030 bulletin for EB-2 · Nepal, and Dates for Filing moved forward 14 days and Final Action Dates stayed the same.
+In the new July 2030 Visa Bulletin for EB-2 (Nepal), the filing cutoff moved forward 14 days while the final action cutoff stayed the same.
 
 Bulletin month: July 2030
 Visa category: EB-2 · Advanced degrees or exceptional ability
@@ -16,18 +16,20 @@ Chart | Previous · June 2030 | This month · July 2030 | Change
 Dates for Filing | 17 June 2024 | 1 July 2024 | Moved forward 14 days
 Final Action Dates | 1 May 2024 | 1 May 2024 | No change
 
-C means Current, with no dated cutoff. U means Unavailable, with no visa numbers authorized for the entry. When an entry has a date, your priority date must be strictly earlier than the cutoff to meet the date comparison. The same date and later dates do not meet it.
+C means Current (no date cutoff). U means Unavailable (no visa numbers for this entry). If the chart shows a date, your priority date must be strictly earlier than the cutoff. The cutoff date itself does not count.
 
 USCIS filing chart for July 2030: Dates for Filing · Your category cutoff: 1 July 2024.
 
-USCIS designates the adjustment-of-status filing chart each month for the employment-based preference group.
+Each month, USCIS selects a filing chart for employment-based adjustment of status cases.
 
-State Department verified Sat, 15 Jun 2030 14:00:00 UTC
-USCIS verified Sat, 15 Jun 2030 14:05:00 UTC
+Bulletin Watch checked the State Department bulletin on Sat, 15 Jun 2030 14:00:00 UTC.
+We checked the USCIS filing chart on Sat, 15 Jun 2030 14:05:00 UTC.
 
 Official State Department Visa Bulletin: https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html
 Official USCIS filing charts: https://www.uscis.gov/visabulletininfo
 Manage preferences: https://example.invalid/manage/#preferences/local-example
 Unsubscribe: https://example.invalid/manage/#unsubscribe/local-example
 
-Management links expire in 90 days. To request a new link, open Manage email alerts on Bulletin Watch.
+Keep your preferences and unsubscribe links private. They expire after 90 days. To request a new link, choose “Manage alerts” on Bulletin Watch.
+
+Bulletin Watch is independent of USCIS and the U.S. Department of State.

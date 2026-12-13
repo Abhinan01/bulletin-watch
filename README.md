@@ -1,48 +1,67 @@
 # Bulletin Watch
 
-A free, independent U.S. Visa Bulletin tracker. Look up Dates for Filing and Final Action Dates by visa category and country of chargeability, then opt in to email updates for that selection.
+Look up both cutoff dates in the U.S. Visa Bulletin for your visa category and country of chargeability. Compare your priority date privately, or get free email alerts when a new bulletin is published.
 
-[Live app](https://bulletin-watch.bulletin-watch.workers.dev/) · [Sample email](previews/eb2-nepal.png) · [Operator guide](docs/operations.md)
+**[Look up your dates](https://bulletin-watch.bulletin-watch.workers.dev/)** · [Reading guide](https://bulletin-watch.bulletin-watch.workers.dev/guide/) · [Manage alerts](https://bulletin-watch.bulletin-watch.workers.dev/manage/)
 
-![Bulletin Watch lookup for EB-2, Nepal, showing both cutoff dates and the matching USCIS filing chart](previews/eb2-nepal-lookup.png)
+![Example lookup showing both EB-2 cutoffs for Nepal and the USCIS filing chart](previews/eb2-nepal-lookup.png)
 
-*Example lookup comparing November and December 2026. Use the live app for the latest verified bulletin.*
+*Example lookup for December 2026. Check the month and last successful source check on the website for the latest dates.*
 
-## What it does
+## Find your row
 
-- Opens in dark mode and remembers an explicit choice of light or dark on the same device. The lookup compares the selected month with the previous calendar month when both are verified.
-- The Current and Upcoming tabs show only those two editions. Upcoming becomes available when verified and shows a “New” badge on the first visit for each release in that browser. It becomes the default on the first of its month in Eastern time. Reload an open page to pick up the change.
-- Shows both official chart entries alongside the selected month, chargeability column, source links, and verification time. Adjustment of status lookups include the USCIS chart and matching cutoff when verified.
-- Sends each new monthly bulletin to confirmed subscribers, even when their dates stay the same. Corrections and later USCIS announcements reach affected subscribers. A persistent delivery queue prevents duplicate jobs and respects sender quotas.
-- Keeps the optional priority date in the browser. Email alerts require double opt-in and include links to manage preferences and unsubscribe.
+1. Choose **Current** for this month or **Upcoming** for next month. Upcoming becomes available once we verify the next bulletin.
+2. Choose your preference group and visa category. Some categories, including EB-3 Other Workers, have separate rows.
+3. Search for your country of chargeability, usually your country of birth. Check the official column shown below the field. If you already know the column, select **Choose chart column**.
+4. Select your processing path. You can type your priority date or use the calendar. Your date stays in your browser, even if you subscribe.
+5. Review the [Terms of Service](https://bulletin-watch.bulletin-watch.workers.dev/terms/). If you agree, check the box and select **Look up bulletin**. No email address is required.
 
-## How it works
+## Read the results
 
-```mermaid
-flowchart LR
-    Reader --> Web["Astro lookup and signup"]
-    Web --> Worker["Cloudflare Worker"]
-    State["State Department"] --> Browser["Cloudflare Browser Run"] --> Worker
-    USCIS --> Worker
-    Worker --> D1["D1 snapshots and email queue"]
-    Worker --> Mail["Google Apps Script MailApp"]
-    Mail --> Reader
-```
+| Chart | What it shows |
+| --- | --- |
+| Dates for Filing | The cutoff for the filing or document stage, depending on your processing path. |
+| Final Action Dates | When a visa number may be available for your row. |
 
-The Worker checks both agencies on weekdays in Eastern time. It checks every 30 minutes during the first 10 and last 5 calendar days of the month and every 10 minutes in between. Mail processing runs all week.
+If the chart lists a date, your priority date must be **earlier** than that date. An exact match does not count. **Current (C)** means there is no date cutoff for that entry. **Unavailable (U)** means no visa numbers are available for that entry.
 
-Cloudflare Browser Run reads the [State Department index](https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html) and its linked editions directly. The Worker checks the [USCIS announcement](https://www.uscis.gov/visabulletininfo) separately. It compares chart facts, ignoring unrelated page edits. A failed check keeps the last verified entries and their original verification time. No always-on computer, third-party bulletin feed or AI service is required.
+For adjustment of status, the result includes the chart USCIS selected for your group and month, plus the cutoff for your row, when verified. For consular processing, follow the instructions the National Visa Center sends you.
+
+## Follow your selection by email
+
+Enter your email address and select **Email me when this changes**. Open the confirmation email and select **Confirm email alerts** within 48 hours. Check your spam folder if the message is missing.
+
+Your subscription continues across months until you unsubscribe or delete it. You receive every new monthly bulletin, even when both dates stay the same. You also receive corrections affecting your row and, for adjustment of status, updates to the relevant USCIS filing chart.
+
+Each alert includes both entries, changes from the previous month when available, applicable notes and official links. Corrections compare the original and revised entries for the same month.
+
+[See a sample alert](previews/eb2-nepal.png) · [Read the plain-text example](previews/eb2-nepal.txt)
+
+Use the private links in an alert to edit preferences, unsubscribe from that selection or delete all subscriptions for your address. If your management link expires, [request a new one](https://bulletin-watch.bulletin-watch.workers.dev/manage/).
+
+## Sources and timing
+
+We check the [State Department Visa Bulletin](https://travel.state.gov/content/travel/en/legal/visa-law0/visa-bulletin.html) and [USCIS filing charts](https://www.uscis.gov/visabulletininfo) separately. Checks run on weekdays in Eastern time, every 30 minutes during the first 10 and last 5 days of the month and every 10 minutes in between. Weekend updates wait until Monday. Source outages and email limits can delay alerts.
+
+Bulletin Watch is independent of both agencies. A date comparison cannot determine eligibility or predict an interview or approval. Verify time-sensitive information directly with the agencies.
+
+[Sources and privacy](https://bulletin-watch.bulletin-watch.workers.dev/sources/#privacy) · [Contact Bulletin Watch](https://bulletin-watch.bulletin-watch.workers.dev/sources/#operator-contact)
+
+<details>
+<summary>Development and deployment</summary>
 
 ## Quick start
 
-With Node.js 24 installed, run these commands from the repository root.
+Bulletin Watch uses Astro, TypeScript and CSS, with a Cloudflare Worker, D1 and Google Apps Script MailApp. With Node.js 24 installed, run these commands in the repository root.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open the localhost URL printed by Wrangler. The command builds Astro and applies migrations to a local D1 database. The local configuration uses a previously verified bulletin and leaves outgoing email and scheduled source checks disabled.
+Open the local URL printed by Wrangler. This builds the site, applies local D1 migrations and uses a previously verified bulletin. The default configuration disables outgoing email and scheduled source checks.
+
+In another terminal, run the checks and generate a local example email.
 
 ```sh
 npm test
@@ -51,6 +70,8 @@ npm run build
 npm run email:preview
 ```
 
-Open `previews/eb2-nepal.html` to read the rendered example. The automated tests simulate the mailbox and source changes. [Browser verification and screenshots](previews/pilot-verification.md)
+Open `previews/eb2-nepal.html` in a browser. The preview uses example data and inactive subscription links.
 
-Use the [operator guide](docs/operations.md) for deployment, secrets, source monitoring, and pausing email. See [LAUNCH.md](LAUNCH.md) for pilot policies and source access details.
+[Browser checks and screenshots](previews/pilot-verification.md) · [Operations guide](docs/operations.md) · [Deployment checklist](LAUNCH.md)
+
+</details>

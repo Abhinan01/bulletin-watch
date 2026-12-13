@@ -30,37 +30,47 @@ export function renderAlert({edition:e,original,prior,selection:s,origin,token,c
   const previous=comparison && selectionFacts(comparison,s);
   const facts=selectionFacts(e,s);
   const month=monthName(e.month);
-  const country=s.manual?'Manual column · '+s.area:countries.get(s.area) ?? s.area;
+  const country=s.manual?'Chart column · '+s.area:countries.get(s.area) ?? s.area;
   const categoryName=category(facts.final.label ?? facts.filing.label ?? s.category).name;
   const prefix=correction?'Correction · ':followup?'USCIS chart update · ':'';
   const subject=(example?'[Example] ':'')+prefix+month+' Visa Bulletin | '+s.category+' | '+country;
   const rows=(['filing','final'] as const).map(k=>[chartNames[k],fullDate(previous?.[k].value),fullDate(facts[k].value),movement(previous?.[k].value,facts[k].value)]);
+  const prevMonthName=monthName(new Date(Date.UTC(+e.month.slice(0,4),+e.month.slice(5)-2,1)).toISOString().slice(0,7));
   const bothUnchanged=rows.every(r=>r[3]==='No change');
-  const comparisonPeriod=correction?'in the correction':'since the previous month';
-  let changes=bothUnchanged?'neither cutoff moved '+comparisonPeriod:!previous?'the previous comparison is unavailable':rows.map(r=>r[0]+' '+(r[3]==='No change'?'stayed the same':r[3].toLowerCase())).join(' and ');
+  let changes:string;
+  if (!previous) changes='we could not verify the previous month’s cutoffs';
+  else if (bothUnchanged) changes='neither cutoff moved';
+  else {
+    const movementSummary=rows.map((row,i)=>{
+      const label=i===0?'the filing cutoff':'the final action cutoff';
+      if(row[3]==='Comparison unavailable') return 'we could not compare '+label;
+      return label+' '+(row[3]==='No change'?'stayed the same':row[3].toLowerCase());
+    });
+    changes=movementSummary.join(' while ');
+  }
   if(correction && previous) {
     const affected=[];
     if(facts.filing.column!==previous.filing.column || facts.final.column!==previous.final.column) affected.push('the official column changed');
     if(facts.filing.label!==previous.filing.label || facts.final.label!==previous.final.label) affected.push('the official category label changed');
-    if(JSON.stringify(facts.notes)!==JSON.stringify(previous.notes)) affected.push('the State Department updated the row notes');
-    if(affected.length) changes+=' and '+affected.join(' and ');
+    if(JSON.stringify(facts.notes)!==JSON.stringify(previous.notes)) affected.push('the notes for this row changed');
+    if(affected.length) changes=affected.join(' and ')+(bothUnchanged?', but ':' and ')+changes;
   }
   const decision=facts.kind?chartNames[facts.kind]:'unverified';
   const pending=s.path==='adjustment' ? e.uscisPending?.[s.pref_group] : undefined;
-  const selectionLabel=' for '+s.category+' · '+country;
-  let summary='The State Department published the '+month+' bulletin';
-  if(correction) summary='The State Department issued a correction to the '+month+' bulletin';
+  const selectionLabel=s.category+' ('+country+')';
+  let summary='In the new '+month+' Visa Bulletin for '+selectionLabel+', ';
+  if(correction) summary='In the corrected '+month+' Visa Bulletin for '+selectionLabel+', ';
   else if(followup) {
-    if(facts.kind) summary='USCIS confirmed '+decision+' for the '+month+' bulletin';
-    else if(pending) summary='USCIS reported that its filing chart is pending for the '+month+' bulletin';
-    else summary='We could not verify the USCIS chart choice for the '+month+' bulletin';
+    if(facts.kind) summary='USCIS confirmed '+decision+' for '+selectionLabel+' in '+month;
+    else if(pending) summary='USCIS reported that its '+month+' filing chart is pending for '+selectionLabel;
+    else summary='We could not verify the '+month+' USCIS chart choice for '+selectionLabel;
+    summary+=', and ';
   }
-  const sentence=summary+selectionLabel+', and '+changes+'.';
-  const prevMonthName=monthName(new Date(Date.UTC(+e.month.slice(0,4),+e.month.slice(5)-2,1)).toISOString().slice(0,7));
+  const sentence=summary+changes+'.';
   const headings=['Chart',(correction?'Original · ':'Previous · ')+(correction?month:prevMonthName),(correction?'Corrected · ':'This month · ')+month,'Change'];
   const info=[
     ['Bulletin month',month],['Visa category',s.category+' · '+categoryName],
-    ['Country of chargeability',s.manual?'Official column selected manually':country],
+    ['Country of chargeability',s.manual?'You chose a chart column directly':country],
     ['Official chart column',facts.filing.column===facts.final.column?facts.final.column ?? 'Not verified':'Filing: '+(facts.filing.column ?? 'Not verified')+' · Final action: '+(facts.final.column ?? 'Not verified')],
     ['Processing path',paths[s.path]]
   ];
@@ -69,25 +79,27 @@ export function renderAlert({edition:e,original,prior,selection:s,origin,token,c
       ? 'USCIS filing chart for '+month+': '+decision+' · Your category cutoff: '+fullDate(facts.cutoff)+'.'
       : pending ? 'USCIS has not yet confirmed which chart applies for this month.' : 'We could not verify the USCIS chart choice.'
     : s.path==='consular'
-      ? 'Use the State Department’s charts for consular processing. Dates for Filing indicates when the NVC may request documents. Follow the NVC instructions sent for your case. Final Action Dates is the visa-number availability chart.'
-      : 'Dates for Filing is used in the document or filing stage. Final Action Dates shows visa-number availability.';
+      ? 'The State Department’s Dates for Filing chart shows when the National Visa Center (NVC) may request documents. Follow the NVC instructions sent for your case. The Final Action Dates chart shows when visa numbers may be available.'
+      : 'The Dates for Filing chart covers the filing or document stage. The Final Action Dates chart shows when visa numbers may be available.';
   const why=s.path==='adjustment' && facts.kind
-    ? 'USCIS designates the adjustment-of-status filing chart each month for the '+groups[s.pref_group].toLowerCase()+' preference group.'
+    ? 'Each month, USCIS selects a filing chart for '+groups[s.pref_group].toLowerCase()+' adjustment of status cases.'
     : '';
-  const cutoffKey='C means Current, with no dated cutoff. U means Unavailable, with no visa numbers authorized for the entry. When an entry has a date, your priority date must be strictly earlier than the cutoff to meet the date comparison. The same date and later dates do not meet it.';
-  const textNotes=[facts.exception,...(facts.notes ?? ['Row-specific State Department notes have not been verified.'])].filter(Boolean);
-  const checked=['State Department verified '+verifiedTime(e.verifiedAt ?? checkedAt)];
-  if(facts.decision) checked.push('USCIS verified '+verifiedTime(facts.decision.verifiedAt));
-  else if(pending) checked.push('USCIS announcement status checked '+verifiedTime(pending.verifiedAt));
+  const cutoffKey='C means Current (no date cutoff). U means Unavailable (no visa numbers for this entry). If the chart shows a date, your priority date must be strictly earlier than the cutoff. The cutoff date itself does not count.';
+  const textNotes=[facts.exception,...(facts.notes ?? ['We could not verify the State Department’s notes for this row.'])].filter(Boolean);
+  const checked=['Bulletin Watch checked the State Department bulletin on '+verifiedTime(e.verifiedAt ?? checkedAt)+'.'];
+  if(facts.decision) checked.push('We checked the USCIS filing chart on '+verifiedTime(facts.decision.verifiedAt)+'.');
+  else if(pending) checked.push('We checked the USCIS announcement on '+verifiedTime(pending.verifiedAt)+'.');
   const links=[['Official State Department Visa Bulletin',e.source],['Official USCIS filing charts',facts.decision?.source ?? pending?.source ?? uscisUrl]];
   if(comparison && comparison.source!==e.source) links.push(['Previous bulletin',comparison.source]);
   links.push(['Manage preferences',origin+'/manage/#preferences/'+token],['Unsubscribe',origin+'/manage/#unsubscribe/'+token]);
-  const label=example?'EXAMPLE DATA · Local email preview':'Bulletin Watch';
+  const label=example?'EXAMPLE DATA · Bulletin Watch':'Bulletin Watch';
+  const linkNotice='Keep your preferences and unsubscribe links private. They expire after 90 days. To request a new link, choose “Manage alerts” on Bulletin Watch.';
+  const independence='Bulletin Watch is independent of USCIS and the U.S. Department of State.';
   const table=comparison && rows.some(row=>row[1]!=='Not verified') ? [headings,...rows]
     : [['Chart',headings[2]],...rows.map(row=>[row[0],row[2]])];
   const body=[label,'What changed for my selection?',sentence,info.map(pair=>pair.join(': ')).join('\n'),
     table.map(r=>r.join(' | ')).join('\n'),cutoffKey,guidance,why,...textNotes,checked.join('\n'),
-    links.map(pair=>pair.join(': ')).join('\n'), 'Management links expire in 90 days. To request a new link, open Manage email alerts on Bulletin Watch.'].filter(Boolean).join('\n\n');
+    links.map(pair=>pair.join(': ')).join('\n'),linkNotice,independence].filter(Boolean).join('\n\n');
   const cells=(row:string[],header=false)=>row.map((v,i)=>{
     const tag=header||i===0?'th':'td';
     const scope=header?' scope="col"':i===0?' scope="row"':'';
@@ -100,6 +112,6 @@ export function renderAlert({edition:e,original,prior,selection:s,origin,token,c
     '<table style="width:100%;border-collapse:collapse;margin:18px 0;font-size:15px"><thead><tr>'+cells(table[0],true)+'</tr></thead><tbody>'+table.slice(1).map(r=>'<tr>'+cells(r)+'</tr>').join('')+'</tbody></table>'+
     '<p>'+escape(cutoffKey)+'</p><p style="padding:12px;border-left:4px solid #682b3b;background:#f0e9e2"><strong>'+escape(guidance)+'</strong></p>'+
     [why,...textNotes].filter(Boolean).map(n=>'<p>'+escape(n)+'</p>').join('')+'<footer style="border-top:1px solid #cfc9bf;padding-top:10px;font-size:14px">'+
-    checked.map(t=>'<div>'+escape(t)+'</div>').join('')+'<p>'+links.map(([title,url])=>'<a style="color:#682b3b" href="'+escape(url)+'">'+escape(title)+'</a>').join(' · ')+'</p><p>Management links expire in 90 days. To request a new link, open Manage email alerts on Bulletin Watch.</p></footer></main></body></html>';
+    checked.map(t=>'<div>'+escape(t)+'</div>').join('')+'<p>'+links.map(([title,url])=>'<a style="color:#682b3b" href="'+escape(url)+'">'+escape(title)+'</a>').join(' · ')+'</p><p>'+escape(linkNotice)+'</p><p>'+escape(independence)+'</p></footer></main></body></html>';
   return {subject,body,html};
 }

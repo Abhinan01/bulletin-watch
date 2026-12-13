@@ -1,6 +1,6 @@
-# Pilot verification
+# Verification and screenshots
 
-The November 27, 2026 pre-launch check used Node 24, Wrangler 4.169.0 and Chrome. The public workers.dev route and minute trigger were paused for that check. A later review tested the updated lookup locally and refreshed the screenshots below.
+The December 13, 2026 review used Node 24, Wrangler and Chrome. Local checks use an isolated database, a simulated mail relay and test inboxes. The screenshots show the local site with email disabled.
 
 | Check | Result |
 | --- | --- |
@@ -9,12 +9,12 @@ The November 27, 2026 pre-launch check used Node 24, Wrangler 4.169.0 and Chrome
 | Preference edits, recovery and deletion | Edited a confirmed selection, discarded its previous queued job, recovered a fresh management link, and deleted all rows, links and queued jobs for a verified address. Management links expired after 90 days. |
 | Fixture publishing | An unchanged poll produced no revision. A new month with the same dates sent its alert. A correction reached only affected rows. Later USCIS guidance reached the remaining affected adjustment subscriber. |
 | Delivery failure and unsubscribe | Quota exhaustion left work queued. Delivery resumed after simulated quota recovery. Unsubscribing while a job was queued removed it. An ambiguous outcome was held without resending. |
-| Existing database | Local Wrangler applied all eight migrations. A populated legacy-fixture migration preserved the confirmed selection and revision job while removing raw tokens and outbox bodies. |
-| Browser | Verified desktop and 375px mobile, keyboard-only country lookup with visible focus, Chrome’s actual 200% page zoom and reflow across all four pages. Also checked dark appearance and local-only priority dates. |
+| Existing database | A migration test preserved the confirmed selection and queued alert while removing raw tokens and stored email bodies. |
+| Browser | Verified desktop and 375px mobile, keyboard-only country lookup with visible focus, Chrome’s actual 200% page zoom and reflow across all five pages. Also checked dark appearance and local-only priority dates. |
 | Email preview | Rendered at 375px with images disabled. The markup contained both chart dates, the verified sample USCIS cutoff, source links, and management links. |
-| Public pause | Cloudflare reported no public route or cron changes remaining to apply, and the public URL returned HTTP 404. |
+| Menus and calendar | Compared panel colors, borders, type and corner radii with country search in both themes. Tested touch, keyboard, invalid dates, month and year navigation, cutoff comparisons and preference changes. |
 
-The automated suite uses a test inbox in memory, an isolated database and a simulated Google relay. Browser requests stayed local. The pre-launch test used the previous production schema and sent no live emails. See the [agency access review](../LAUNCH.md#agency-data-and-access) for source-specific settings.
+These checks do not send live messages. See the [agency access review](../LAUNCH.md#agency-data-and-access) for source settings.
 
 ## Lookup and consent review
 
@@ -26,8 +26,9 @@ Desktop, 375px mobile and actual Chrome 200% zoom passed reflow checks. The keyb
 
 The Index layout opens in dark mode regardless of device settings. Light mode requires an explicit choice, which is remembered when browser storage is available. The local screenshots below use the bundled data and disabled mail. Both themes keep a blue focus indicator on the country search.
 
-The calendar test simulates January and February releases. It checks the Current and Upcoming tabs, the disabled “Unavailable” state, keyboard navigation and the “New” badge on the first visit for each release. It also checks the default on each side of midnight Eastern and verifies the warning when January is missing.
+The bulletin month test simulates January and February releases. It checks the Current and Upcoming tabs, the disabled “Unavailable” state, keyboard navigation and the “New” badge on the first visit for each release. It also checks the default on each side of midnight Eastern and verifies the warning when January is missing.
 
+- [Visa category menu](pilot/category.png) and [priority date calendar](pilot/calendar.png)
 - [Desktop lookup](pilot/desktop.png)
 - [Mobile lookup](pilot/mobile.png)
 - [Keyboard focus at Chrome 200% zoom](pilot/keyboard-200.png)
@@ -43,6 +44,7 @@ npm run check
 npm run build
 node tests/browser-pilot.mjs
 node tests/index-theme.mjs
+node tests/pickers.mjs
 npm run email:preview
 ```
 
