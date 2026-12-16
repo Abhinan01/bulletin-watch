@@ -2,7 +2,7 @@
 export function setOptions(field: HTMLSelectElement, options: [string, string][]) {
   const old = field.value;
   field.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
-  if (options.some(([value]) => value === old)) field.value = old;
+  if (field.dataset.placeholder || options.some(([value]) => value === old)) field.value = old;
 }
 
 // Native selects remain the data source for the lookup and preference forms.
@@ -28,7 +28,7 @@ function install(field: HTMLSelectElement) {
   let lastKey = 0;
 
   function sync() {
-    value.textContent = field.selectedOptions[0]?.textContent ?? 'Choose an option';
+    value.textContent = field.selectedOptions[0]?.textContent ?? field.dataset.placeholder ?? 'Choose an option';
     trigger.disabled = field.disabled || !field.options.length;
   }
   function close() {
@@ -65,7 +65,8 @@ function install(field: HTMLSelectElement) {
     const above = below < Math.min(256, list.scrollHeight + 16) && bounds.top > below;
     list.classList.toggle('above', above);
     list.style.maxHeight = Math.max(96, Math.min(264, (above ? bounds.top : below) - 14)) + 'px';
-    highlight(field.selectedIndex);
+    active = -1;
+    if (field.selectedIndex >= 0) highlight(field.selectedIndex);
   }
   function commit() {
     close();
@@ -114,6 +115,7 @@ function install(field: HTMLSelectElement) {
       open();
       if (key === 'Home') highlight(0);
       else if (key === 'End') highlight(field.options.length - 1);
+      else if (active < 0) highlight(key === 'ArrowUp' || key === 'PageUp' ? field.options.length - 1 : 0);
       else if (!closed) highlight(active + (key === 'ArrowDown' ? 1 : key === 'ArrowUp' ? -1 : key === 'PageDown' ? 5 : -5));
       return;
     }

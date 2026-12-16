@@ -31,7 +31,7 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
 <p hidden id="stale" class="notice" role="status"></p>
 <noscript><p class="notice">Enable JavaScript to look up a row or request email alerts. You can also read the <a href={e.source} target="_blank" rel="noopener noreferrer">official bulletin for {monthName(e.month)}</a>.</p></noscript>
 
-<form id="lookup-form" method="post" aria-label="Find your bulletin row">
+<form id="lookup-form" method="post" aria-label="Find your bulletin row" novalidate>
   <fieldset class="field">
     <legend>Preference group</legend>
     <div class="segments">
@@ -40,10 +40,12 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
   </fieldset>
   <div class="field">
     <label for="category">Visa category</label>
-    <Choice id="category" describedBy="category-help">
+    <Choice id="category" describedBy="category-help category-error" placeholder="Choose a visa category">
+      <option value="" selected disabled hidden>Choose a visa category</option>
       {categories(e,'family').map(c => <option value={c.id}>{c.id} — {c.name}</option>)}
     </Choice>
     <p class="help" id="category-help">F1 is a family preference for a green card. F-1 is student status.</p>
+    <p id="category-error" class="field-error" role="alert"></p>
   </div>
   <div class="field">
     <div class="field-heading">
@@ -52,31 +54,38 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
     </div>
     <div id="country-box">
       <Icon name="search"/>
-      <input id="country" required role="combobox" aria-autocomplete="list" aria-controls="country-list" aria-expanded="false" aria-describedby="country-help mapping" autocomplete="off" spellcheck="false" value="Nepal"/>
+      <input id="country" required role="combobox" aria-autocomplete="list" aria-controls="country-list" aria-expanded="false" aria-describedby="country-help mapping area-error" autocomplete="off" spellcheck="false" placeholder="Search countries and areas"/>
       <ul hidden class="choice-list" id="country-list" role="listbox" aria-label="Countries and areas"></ul>
     </div>
     <div id="column-box" hidden>
-      <Choice id="column" describedBy="mapping"/>
+      <Choice id="column" describedBy="mapping area-error" placeholder="Choose an official chart column"/>
     </div>
     <p class="help" id="country-help">Usually your country of birth. <a href="/guide/#chargeability">See exceptions</a></p>
     <p class="mapping" id="mapping"></p>
+    <p id="area-error" class="field-error" role="alert"></p>
   </div>
   <div class="field">
     <label for="path">Processing path</label>
-    <Choice id="path">
+    <Choice id="path" describedBy="path-error" placeholder="Choose a processing path">
+      <option value="" selected disabled hidden>Choose a processing path</option>
       {Object.entries(paths).map(([val,label])=><option value={val}>{label}</option>)}
     </Choice>
+    <p id="path-error" class="field-error" role="alert"></p>
   </div>
   <div class="field">
     <label for="priority">Priority date <span class="optional">Optional</span></label>
     <PriorityDate />
     <p class="help" id="private-help"><Icon name="lock"/>Your date stays in this browser.</p>
+    <p id="priority-error" class="field-error" role="alert"></p>
   </div>
   <div class="lookup-actions">
-    <div class="terms-line">
-      <input id="terms" type="checkbox" required autocomplete="off" aria-labelledby="agree terms-name" aria-describedby="terms-help"/>
-      <div><label for="terms" id="agree">I agree to the</label> <a id="terms-name" href="/terms/">Terms of Service</a></div>
-      <span class="sr-only" id="terms-help">Required for lookup and email alerts.</span>
+    <div>
+      <div class="terms-line">
+        <input id="terms" type="checkbox" required autocomplete="off" aria-labelledby="agree terms-name" aria-describedby="terms-help terms-error"/>
+        <div><label for="terms" id="agree">I agree to the</label> <a id="terms-name" href="/terms/">Terms of Service</a></div>
+        <span class="sr-only" id="terms-help">Required for lookup and email alerts.</span>
+      </div>
+      <p id="terms-error" class="field-error" role="alert"></p>
     </div>
     <button id="lookup-button" type="submit" class="action" aria-controls="row-preview" disabled>Look up bulletin <Icon name="arrow"/></button>
   </div>
@@ -132,9 +141,10 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
   <form id="signup" method="post" action="/api/subscribe" novalidate>
     <label class="sr-only" for="email">Email address</label>
     <div class="email-line">
-      <input id="email" type="email" autocomplete="email" placeholder="Your email address" required maxlength="254" aria-describedby="email-help"/>
+      <input id="email" type="email" autocomplete="email" placeholder="Your email address" required maxlength="254" aria-describedby="email-help email-error"/>
       <button class="action" id="signup-button" type="submit" disabled>Email me when this changes</button>
     </div>
+    <p id="email-error" class="field-error" role="alert"></p>
     <p class="help" id="email-help">Each alert includes both cutoffs and explains how to compare your priority date.</p>
     <p class="help" id="email-availability" role="status"></p>
     <p id="signup-status" role="status"></p>

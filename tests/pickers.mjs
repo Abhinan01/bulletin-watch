@@ -59,6 +59,7 @@ try {
     const page = await open('/', width, height);
     const field = id => page.locator('#' + id);
     const category = page.getByRole('combobox', { name: 'Visa category' });
+    assert.equal(await field('category').inputValue(), '');
     const date = field('priority');
     const panel = field('priority-calendar');
     for (const theme of ['dark', 'light']) {
@@ -69,9 +70,10 @@ try {
       await category.click();
       assert.deepEqual(await surface(field('category-list')), reference);
       await fits(field('category-list'));
+      const selectedCategory = await field('category').inputValue();
       await category.press('End');
       await category.press('Escape');
-      assert.equal(await field('category').inputValue(), 'F1');
+      assert.equal(await field('category').inputValue(), selectedCategory);
       await category.press('ArrowDown');
       await page.keyboard.type('F2B');
       await category.press('Enter');
@@ -111,6 +113,9 @@ try {
     await category.click();
     await page.keyboard.type('EB-2');
     await category.press('Enter');
+    await field('country').fill('Nepal');
+    await field('path-trigger').press('ArrowDown');
+    await field('path-trigger').press('Enter');
     await field('terms').check();
     for (const day of [14, 15, 16]) {
       await date.fill('03/' + day + '/2026');

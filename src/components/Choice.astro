@@ -4,13 +4,15 @@ import Icon from './Icon.astro';
 interface Props {
   id: string;
   describedBy?: string;
+  placeholder?: string;
 }
-const { id, describedBy } = Astro.props;
+const { id, describedBy, placeholder } = Astro.props;
 ---
 <div class="picker">
-  <select id={id} aria-describedby={describedBy}><slot /></select>
+  <select id={id} aria-describedby={describedBy} data-placeholder={placeholder}><slot /></select>
   <button type="button" id={id + '-trigger'} hidden role="combobox"
-    aria-controls={id + '-list'} aria-expanded="false" aria-haspopup="listbox" aria-describedby={describedBy}>
+    aria-controls={id + '-list'} aria-expanded="false" aria-haspopup="listbox" aria-describedby={describedBy}
+    aria-required={placeholder ? 'true' : undefined}>
     <span class="chosen"></span><Icon name="down"/>
   </button>
   <ul hidden id={id + '-list'} class="choice-list" role="listbox"></ul>

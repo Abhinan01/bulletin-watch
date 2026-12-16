@@ -60,6 +60,11 @@ test('Country search accepts “and” in place of an ampersand',async t=>{
 test('Invalid API responses leave email disabled and the last verified bulletin usable',async t=>{
   const page=await start(t,{sources:{checkedAt,emailEnabled:true,editions:[]}});
   assert(await page.locator('#signup-button').isDisabled());
+  await page.locator('#category-trigger').press('ArrowDown');
+  await page.locator('#category-trigger').press('Enter');
+  await page.locator('#country').fill('Nepal');
+  await page.locator('#path-trigger').press('ArrowDown');
+  await page.locator('#path-trigger').press('Enter');
   await page.locator('#terms').check();
   await page.locator('#lookup-button').click();
   assert.equal(await page.locator('#selected-heading').innerText(),'December 2026');
@@ -98,6 +103,9 @@ test('Monthly updates reject invalid agency links while keeping verified results
   const unsafe={...december,uscis:{family:{source:'https://example.invalid/',chart:'filing',verifiedAt:checkedAt}}};
   const page=await start(t,{sources:{checkedAt,emailEnabled:true,editions:[unsafe]}});
   assert(await page.locator('#signup-button').isDisabled());
+  await page.locator('#category-trigger').press('ArrowDown');
+  await page.locator('#category-trigger').press('Enter');
+  await page.locator('#country').fill('Nepal');
   await page.locator('#path-trigger').click();
   await page.locator('#path-option-1').click();
   await page.locator('#terms').check();

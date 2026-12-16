@@ -18,6 +18,7 @@
   --cta: #1d56ca;
   --cta-text: #fff;
   --focus: #91b9f7;
+  --error: #ffabab;
   --body: 'IBM Plex Sans', system-ui, sans-serif;
   --round: 3px;
   --pad: clamp(28px, 6vw, 105px);
@@ -37,6 +38,7 @@
   --accent: #114ecb;
   --cta: #144ecd;
   --focus: #2862bc;
+  --error: #a11c26;
 }
 * { box-sizing: border-box }
 body, h1, h2, p, ul, dd, fieldset, legend { margin: 0; padding: 0 }
@@ -181,6 +183,9 @@ input::placeholder { color: var(--dim) }
 .field-heading button { font-size: 13px; margin-bottom: 7px }
 .help, .mapping, .comparison { display: block; font-size: 13px; line-height: 1.4; color: var(--dim); margin-top: 6px; font-weight: 400 }
 .mapping { color: var(--accent); font-weight: 540; margin-top: 4px }
+.field-error:not(:empty) { margin-top: 6px; font-size: 13px; line-height: 1.4; color: var(--error); font-weight: 540 }
+#lookup-form [aria-invalid=true], #signup [aria-invalid=true] { border-color: var(--error) }
+#signup .field-error { color: var(--error) }
 #private-help { gap: 5px }
 #private-help svg { width: 14px; height: 14px }
 .lookup-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-self: start; margin-top: 26px }

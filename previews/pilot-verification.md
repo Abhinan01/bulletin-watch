@@ -20,7 +20,7 @@ These checks use simulated delivery and saved source data. A passing test does n
 
 ## Lookup and consent review
 
-The updated form opens with an unchecked agreement and no cutoff values. Chrome tests exercised lookup first and email signup first, including Enter in the email field. Both actions focused the required checkbox when unchecked. Looking up a row required no email address. Editing a selection or clearing the agreement hid the previous result. The Terms of Service link opens in the current tab. External references open in a new tab.
+The form opens with Family-sponsored selected, empty fields and an unchecked agreement. Browser tests cover lookup and signup by click, tap and keyboard. Incomplete submissions show an error at the first field that needs attention and move focus there. Looking up a row requires no email address. Editing a selection or clearing the agreement hides the previous result. The Terms of Service link opens in the current tab. External references open in a new tab.
 
 Desktop, 375px mobile and actual Chrome 200% zoom passed reflow checks. The keyboard test verified that Enter preserved the selected country and that a successful lookup moved focus to the results heading. The signup request contained the accepted terms version. The priority date stayed out of requests and browser storage. The Worker rejected missing or stale acceptance without creating a subscription or queuing email.
 

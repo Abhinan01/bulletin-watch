@@ -1,7 +1,7 @@
 import seed from '../data/verified.json';
 import {
   categories, checkTime, columnFor, compareDate, countries, currentMonth, fullDate, usableEdition,
-  areaKey, monthName, movement, preferredEdition, previousMonth, selectionFacts, uscisGuide, uscisUrl,
+  areaKey, monthName, movement, paths, preferredEdition, previousMonth, selectionFacts, uscisGuide, uscisUrl,
   type Edition, type Group, type Publication, type Selection
 } from './bulletin';
 import { TERMS_VERSION } from './terms';
@@ -17,9 +17,11 @@ let emailEnabled = false;
 let month = preferredEdition(publication.editions).month;
 const edition = () => publication.editions.find(e => e.month === month)!;
 let group: Group = 'family';
-let area = 'NP';
+let area = '';
 let manual = false;
 const categoryField = select('category'), country = input('country'), column = select('column');
+const pathField = select('path');
+setOptions(pathField, Object.entries(paths));
 const syncChoices = enhanceChoices();
 const allCountries = [...countries.entries()].sort((a,b) => a[1].localeCompare(b[1]));
 const searchKeys = new Map(allCountries.map(([code,name]) => [code, areaKey(name)]));
@@ -27,7 +29,8 @@ let choices: [string, string][] = [];
 let highlighted = -1;
 const terms = input('terms');
 const row = el('row-preview');
-const lookupButton = el<HTMLButtonElement>('lookup-button');
+const priority = input('priority');
+const email = input('email');
 const signupButton = el<HTMLButtonElement>('signup-button');
 const currentTab = el<HTMLButtonElement>('current');
 const upcomingTab = el<HTMLButtonElement>('upcoming');
@@ -48,17 +51,16 @@ function invalidateRow(message = 'Your selection changed. Select “Look up bull
 
 function selection(): Selection {
   return { pref_group: group, category: categoryField.value, area: manual ? column.value : area,
-    manual: Number(manual), path: select('path').value as Selection['path'] };
+    manual: Number(manual), path: pathField.value as Selection['path'] };
 }
 
 function columnLabel(filing?: string, final?: string) {
   return filing === final ? filing : 'Filing: ' + (filing ?? 'No match') + ' · Final action: ' + (final ?? 'No match');
 }
 
-function updateActionAvailability() {
+function updateMailAvailability() {
   const archived = month < currentMonth();
-  lookupButton.disabled = !terms.checked;
-  signupButton.disabled = !terms.checked || !emailEnabled || signupInProgress || archived;
+  signupButton.disabled = !emailEnabled || signupInProgress || archived;
   el('email-availability').textContent = archived ? 'Email signup will reopen when a current or upcoming bulletin is available.' : mailStatus;
 }
 
@@ -69,7 +71,7 @@ function updateSelection() {
   const columns = columnLabel(columnFor(charts.filing.columns, s.area, manual), columnFor(charts.final.columns, s.area, manual));
   country.setCustomValidity(!manual && !area ? 'Choose a country or area from the list.' : '');
   el('mapping').textContent = columns ? (manual ? 'Official column · ' : countries.get(area) + ' → ') + columns : 'Choose a country or official column to see your match.';
-  updateActionAvailability();
+  updateMailAvailability();
 }
 
 function updateFields() {
@@ -102,7 +104,7 @@ function renderRow() {
     el(kind + '-marker').hidden = guide?.marked !== kind;
     el(kind).textContent = fullDate(value);
     el(kind).dataset.period = selectedLabel;
-    el(kind + '-compare').textContent = compareDate(value, priorityISO(input('priority').value));
+    el(kind + '-compare').textContent = compareDate(value, priorityISO(priority.value));
     el(kind + '-prior').dataset.period = priorLabel;
     el(kind + '-prior').textContent = before ? fullDate(before[kind].value) : '';
     el(kind + '-movement').textContent = before ? movement(before[kind].value, value) : '';
@@ -230,7 +232,11 @@ function showList(query: string) {
   highlighted = -1;
 }
 function choose(code: string) {
-  area = code; country.value = countries.get(code)!; closeList(); updateSelection();
+  area = code;
+  country.value = countries.get(code)!;
+  clearError(country, 'area-error');
+  closeList();
+  updateSelection();
 }
 country.addEventListener('focus', () => { country.select(); showList(area ? '' : country.value); });
 country.addEventListener('click', () => { if (el('country-list').hidden) showList(area ? '' : country.value); });
@@ -246,7 +252,7 @@ country.addEventListener('keydown', event => {
     event.preventDefault();
     const code = choices[highlighted]?.[0] ?? (area || (choices.length === 1 ? choices[0][0] : undefined));
     if (code) choose(code);
-    else country.reportValidity();
+    else fieldError(country, 'area-error', 'Choose a country or area from the list.');
     return;
   }
   if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
@@ -261,6 +267,8 @@ country.addEventListener('keydown', event => {
 el('country-list').addEventListener('pointerdown', event => { event.preventDefault(); });
 el('country-list').addEventListener('click', event => { const code = (event.target as HTMLElement).dataset.code; if (code) choose(code); });
 el('area-mode').addEventListener('click', () => {
+  clearError(country, 'area-error');
+  clearError(el('column-trigger'), 'area-error');
   manual = !manual; closeList(); el('country-box').hidden = manual; el('column-box').hidden = !manual;
   if (manual) {
     const charts = edition()[group];
@@ -296,39 +304,67 @@ for (const tab of tabs) {
     target.focus();
   });
 }
-function validArea() {
-  if (!manual) return country.reportValidity();
-  if (column.value) return true;
-  el('mapping').textContent = 'Choose an official chart column before continuing.';
-  el('column-trigger').focus();
+function fieldError(control: HTMLElement, id: string, message: string) {
+  el(id).textContent = message;
+  control.setAttribute('aria-invalid', 'true');
+  control.focus();
   return false;
 }
-document.querySelectorAll<HTMLInputElement>('[name="group"]').forEach(radio => radio.addEventListener('change', () => { group = radio.value as Group; updateFields(); }));
-for (const id of ['category','column','path']) el(id).addEventListener('change', updateSelection);
-input('priority').addEventListener('input', () => invalidateRow());
+function clearError(control: HTMLElement, id: string) {
+  control.removeAttribute('aria-invalid');
+  el(id).textContent = '';
+}
+function validateSelection() {
+  if (!terms.checked) return fieldError(terms, 'terms-error', 'Agree to the Terms of Service to continue.');
+  if (!categoryField.value) return fieldError(el('category-trigger'), 'category-error', 'Choose a visa category.');
+  if (manual && !column.value) return fieldError(el('column-trigger'), 'area-error', 'Choose an official chart column.');
+  if (!manual && !area) return fieldError(country, 'area-error', 'Choose a country or area from the list.');
+  if (!pathField.value) return fieldError(el('path-trigger'), 'path-error', 'Choose a processing path.');
+  if (priority.value.trim() && !priorityISO(priority.value)) {
+    return fieldError(priority, 'priority-error', 'Enter a valid date in MM/DD/YYYY format or leave it blank.');
+  }
+  return true;
+}
+document.querySelectorAll<HTMLInputElement>('[name="group"]').forEach(radio => radio.addEventListener('change', () => {
+  group = radio.value as Group;
+  clearError(el('category-trigger'), 'category-error');
+  updateFields();
+}));
+for (const [id,error] of [['category','category-error'],['column','area-error'],['path','path-error']]) {
+  el(id).addEventListener('change', () => {
+    clearError(el(id + '-trigger'), error);
+    updateSelection();
+  });
+}
+country.addEventListener('input', () => clearError(country, 'area-error'));
+priority.addEventListener('input', () => { clearError(priority, 'priority-error'); invalidateRow(); });
+email.addEventListener('input', () => clearError(email, 'email-error'));
 terms.addEventListener('change', () => {
-  updateActionAvailability();
   if (!terms.checked) {
     invalidateRow('Agree to the terms before looking up your row again.');
-  } else if (row.hidden) {
-    el('lookup-status').textContent = '';
+  } else {
+    clearError(terms, 'terms-error');
+    if (row.hidden) el('lookup-status').textContent = '';
   }
 });
 el('lookup-form').addEventListener('submit', event => {
   event.preventDefault();
-  if (terms.reportValidity() && validArea()) renderRow();
+  if (validateSelection()) renderRow();
 });
 el('signup').addEventListener('submit', async event => {
   event.preventDefault();
-  const email = input('email');
-  if (signupButton.disabled || !terms.reportValidity() || !validArea() || !email.reportValidity()) return;
+  if (signupButton.disabled || !validateSelection()) return;
+  if (!email.validity.valid) {
+    fieldError(email, 'email-error', email.value ? 'Enter a valid email address.' : 'Enter your email address.');
+    return;
+  }
   const s = selection(), facts = selectionFacts(edition(), s);
   if (!facts.filing.value || !facts.final.value) {
     el('signup-status').textContent = 'Both chart entries must be verified for email alerts. Check your selection and the official bulletin.';
     return;
   }
   signupInProgress = true;
-  updateActionAvailability();
+  updateMailAvailability();
   const requestedEmail = email.value;
   el('signup-status').textContent = 'Requesting confirmation…';
   try {
@@ -342,7 +378,7 @@ el('signup').addEventListener('submit', async event => {
       el('signup-status').textContent = 'Check your email address and selections. If the problem continues, refresh the page and review the latest terms.';
     } else el('signup-status').textContent = 'Email signup is unavailable right now. Please try again later.';
   } catch { el('signup-status').textContent = 'We couldn’t reach the email service. Please try again.'; }
-  finally { signupInProgress = false; updateActionAvailability(); }
+  finally { signupInProgress = false; updateMailAvailability(); }
 });
 async function loadBulletins() {
   try {
@@ -363,7 +399,7 @@ async function loadBulletins() {
     emailEnabled = false;
     mailStatus = 'We couldn’t load the latest update. Refresh the page to try again.';
   }
-  updateActionAvailability();
+  updateMailAvailability();
 }
 
 let calendarMonth = currentMonth();
@@ -386,12 +422,9 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { checkRollover(); showNewEdition(); }
 });
 window.addEventListener('pageshow', event => {
-  if (event.persisted) {
-    badge.hidden = true;
-    checkRollover();
-    updateActionAvailability();
-  }
+  if (event.persisted) { badge.hidden = true; checkRollover(); }
 });
 renderEdition();
+el<HTMLButtonElement>('lookup-button').disabled = false;
 void loadBulletins();
 nextHour();

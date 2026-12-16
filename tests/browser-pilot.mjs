@@ -25,6 +25,19 @@ async function choose(page, id, value) {
   assert.equal(await source.evaluate(select => select.selectedIndex), index);
 }
 
+async function chooseLookupFields(page, category = 'F1', country = 'Nepal', path = 'tracking') {
+  await choose(page, 'category', category);
+  await page.locator('#country').fill(country);
+  await choose(page, 'path', path);
+}
+
+async function expectFieldError(page, id, control, message) {
+  assert.equal(await page.locator('#' + id + '-error').innerText(), message);
+  const field = page.locator('#' + control);
+  assert.equal(await field.getAttribute('aria-invalid'), 'true');
+  assert(await hasFocus(field));
+}
+
 async function checkReflow(page) {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Content exceeds the viewport');
 }
@@ -86,8 +99,12 @@ try {
   await useScreenshotEdition(desktop);
   await open(desktop);
   await checkReflow(desktop);
+  assert(await desktop.getByRole('radio', { name: 'Family-sponsored' }).isChecked());
   assert.equal(await desktop.locator('#terms').isChecked(), false);
-  assert(await desktop.locator('#lookup-button').isDisabled());
+  for (const id of ['category', 'country', 'path', 'priority', 'email']) {
+    assert.equal(await desktop.locator('#' + id).inputValue(), '', id + ' was prefilled');
+  }
+  assert(await desktop.locator('#lookup-button').isEnabled());
   assert(await desktop.locator('#signup-button').isDisabled());
   assert(await desktop.locator('#row-preview').isHidden());
   await desktop.screenshot({ path: output + '/desktop.png', fullPage: true });
@@ -96,7 +113,7 @@ try {
   assert.equal(await desktop.evaluate(() => document.activeElement?.textContent), 'Skip to content');
   await tabTo(desktop, 'country');
   await desktop.keyboard.press('Enter');
-  assert.equal(await desktop.locator('#country').inputValue(), 'Nepal', 'Enter replaced the selected country');
+  assert.equal(await desktop.locator('#country').inputValue(), '', 'Enter selected a country without a choice');
   assert(await desktop.locator('#row-preview').isHidden());
   await desktop.keyboard.press('ControlOrMeta+A');
   await desktop.keyboard.type('India');
@@ -104,13 +121,27 @@ try {
   await desktop.keyboard.press('Enter');
   assert.match(await desktop.locator('#mapping').innerText(), /India.*India/i);
   assert(await desktop.locator('#row-preview').isHidden(), 'Choosing a country revealed a row');
-  assert(await desktop.locator('#lookup-button').isDisabled());
-  await desktop.locator('#lookup-button').click({ force: true });
-  await desktop.locator('#priority').press('Enter');
+  await tabTo(desktop, 'lookup-button');
+  await desktop.keyboard.press('Enter');
+  await expectFieldError(desktop, 'terms', 'terms', 'Agree to the Terms of Service to continue.');
   assert(await desktop.locator('#row-preview').isHidden());
-  await tabTo(desktop, 'terms');
   await desktop.keyboard.press('Space');
-  assert(await desktop.locator('#lookup-button').isEnabled());
+  assert(await desktop.locator('#terms-error').isHidden());
+  await desktop.locator('#lookup-button').click();
+  await expectFieldError(desktop, 'category', 'category-trigger', 'Choose a visa category.');
+  await choose(desktop, 'category', 'F1');
+  await desktop.locator('#country').fill('');
+  await desktop.locator('#country').press('Escape');
+  await desktop.locator('#lookup-button').click();
+  await expectFieldError(desktop, 'area', 'country', 'Choose a country or area from the list.');
+  await desktop.locator('#country').fill('India');
+  await desktop.locator('#lookup-button').click();
+  await expectFieldError(desktop, 'path', 'path-trigger', 'Choose a processing path.');
+  await choose(desktop, 'path', 'tracking');
+  await desktop.locator('#priority').fill('02/30/2024');
+  await desktop.locator('#lookup-button').click();
+  await expectFieldError(desktop, 'priority', 'priority', 'Enter a valid date in MM/DD/YYYY format or leave it blank.');
+  await desktop.locator('#priority').fill('');
   await tabTo(desktop, 'lookup-button');
   await desktop.keyboard.press('Enter');
   await desktop.locator('#row-preview').waitFor();
@@ -122,7 +153,11 @@ try {
     () => choose(desktop, 'category', 'F2A'),
     () => choose(desktop, 'path', 'adjustment'),
     () => desktop.locator('#priority').fill(privateDate),
-    () => desktop.getByRole('radio', { name: 'Employment-based' }).check(),
+    async () => {
+      await desktop.getByRole('radio', { name: 'Employment-based' }).check();
+      assert.equal(await desktop.locator('#category').inputValue(), '');
+      await choose(desktop, 'category', 'EB-2');
+    },
     () => desktop.locator('#area-mode').click(),
     () => choose(desktop, 'column', 1),
   ]) {
@@ -132,7 +167,7 @@ try {
     await desktop.locator('#row-preview').waitFor();
   }
   await desktop.locator('#terms').uncheck();
-  assert(await desktop.locator('#lookup-button').isDisabled());
+  assert(await desktop.locator('#lookup-button').isEnabled());
   assert(await desktop.locator('#row-preview').isHidden(), 'Withdrawing agreement left the result visible');
   await desktop.emulateMedia({ colorScheme: 'dark' });
   assert.equal(await desktop.locator('html').evaluate(root => getComputedStyle(root).colorScheme), 'dark');
@@ -170,7 +205,7 @@ try {
   assert.match(await badge.innerText(), /new/i);
   assert.equal(await rollover.locator('#official').getAttribute('href'), december.source);
   await rollover.getByRole('radio', { name: 'Employment-based' }).check();
-  await choose(rollover, 'category', 'EB-2');
+  await chooseLookupFields(rollover, 'EB-2');
   await rollover.locator('#terms').check();
   await rollover.locator('#lookup-button').click();
   assert.equal(await rollover.locator('#prior-heading').innerText(), 'November 2026');
@@ -205,6 +240,7 @@ try {
   await reload();
   assert(await rollover.locator('#stale').isVisible());
   assert.equal(await current.locator('.tab-month').innerText(), 'Unavailable');
+  await chooseLookupFields(rollover);
   await rollover.locator('#terms').check();
   await rollover.locator('#lookup-button').click();
   assert(await rollover.locator('#prior-heading').isHidden());
@@ -235,6 +271,7 @@ try {
   await aos.clock.setFixedTime(new Date(checkedAt));
   await aos.route('**/api/bulletins', route => route.fulfill({ json: { checkedAt, editions } }));
   await open(aos);
+  await chooseLookupFields(aos, 'F1', 'Nepal', 'adjustment');
   await aos.locator('#terms').check();
   const checkMarker = async chart => {
     await aos.locator('#lookup-button').click();
@@ -246,7 +283,6 @@ try {
       assert.deepEqual(await row.locator('th .uscis-marker:visible').allTextContents(), ['Your Filing Chart']);
     }
   };
-  await choose(aos, 'path', 'adjustment');
   await checkMarker('filing');
   await choose(aos, 'category', 'F2A');
   await checkMarker('final');
@@ -268,15 +304,31 @@ try {
     await route.fulfill({ status: 202, json: {} });
   });
   await open(signup);
+  assert(await signup.locator('#signup-button').isEnabled());
   await signup.locator('#priority').fill(privateDate);
-  await signup.locator('#email').fill('browser@example.invalid');
-  assert(await signup.locator('#signup-button').isDisabled());
-  await signup.locator('#signup-button').click({ force: true });
+  await signup.locator('#signup-button').click();
+  await expectFieldError(signup, 'terms', 'terms', 'Agree to the Terms of Service to continue.');
+  await signup.locator('#terms').check();
+  await signup.locator('#signup-button').click();
+  await expectFieldError(signup, 'category', 'category-trigger', 'Choose a visa category.');
+  await choose(signup, 'category', 'F1');
+  await signup.locator('#area-mode').click();
+  assert.equal(await signup.locator('#column').inputValue(), '');
+  await signup.locator('#signup-button').click();
+  await expectFieldError(signup, 'area', 'column-trigger', 'Choose an official chart column.');
+  await signup.locator('#area-mode').click();
+  await signup.locator('#country').fill('Nepal');
+  await signup.locator('#signup-button').click();
+  await expectFieldError(signup, 'path', 'path-trigger', 'Choose a processing path.');
+  await choose(signup, 'path', 'tracking');
+  await signup.locator('#signup-button').click();
+  await expectFieldError(signup, 'email', 'email', 'Enter your email address.');
+  await signup.locator('#email').fill('invalid');
   await signup.locator('#email').press('Enter');
+  await expectFieldError(signup, 'email', 'email', 'Enter a valid email address.');
   assert.equal(submitted.length, 0);
   assert(await signup.locator('#row-preview').isHidden());
-  await signup.locator('#terms').check();
-  assert(await signup.locator('#signup-button').isEnabled());
+  await signup.locator('#email').fill('browser@example.invalid');
   await signup.locator('#email').press('Enter');
   await signup.getByText(/Check your inbox for a link to confirm or manage alerts/).waitFor();
   assert.equal(submitted.length, 1);
@@ -291,8 +343,9 @@ try {
   await signup.locator('#row-preview').waitFor();
   assert.equal(submitted.length, 1, 'Looking up a row submitted another signup');
   await signup.locator('#terms').uncheck();
-  assert(await signup.locator('#signup-button').isDisabled());
-  assert(await signup.locator('#lookup-button').isDisabled());
+  await signup.locator('#email').press('Enter');
+  await expectFieldError(signup, 'terms', 'terms', 'Agree to the Terms of Service to continue.');
+  assert.equal(submitted.length, 1);
   assert(await signup.locator('#row-preview').isHidden());
   assert(!JSON.stringify(submitted).includes(privateDate));
   assert(!await signup.evaluate(date => JSON.stringify([localStorage, sessionStorage]).includes(date), privateDate));
@@ -300,6 +353,7 @@ try {
   const offline = await browser.newPage();
   await offline.route('**/api/bulletins', route => route.abort());
   await open(offline);
+  await chooseLookupFields(offline);
   assert(await offline.locator('#signup-button').isDisabled());
   assert(await offline.locator('#row-preview').isHidden());
   await offline.locator('#terms').check();
@@ -318,7 +372,9 @@ try {
   await mobile.getByRole('heading', { name: 'Terms of Service', level: 1 }).waitFor();
   await mobile.goBack();
   assert.equal(await mobile.locator('#terms').isChecked(), false, 'Reading the terms checked the box');
-  assert(await mobile.locator('#lookup-button').isDisabled());
+  await mobile.locator('#lookup-button').tap();
+  await expectFieldError(mobile, 'terms', 'terms', 'Agree to the Terms of Service to continue.');
+  await chooseLookupFields(mobile);
   await mobile.locator('#terms').check();
   await mobile.locator('#lookup-button').tap();
   await mobile.locator('#row-preview').waitFor();
