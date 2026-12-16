@@ -5,6 +5,9 @@ import { latest, renderQueuedAlert, type Env, type Subscriber } from './store.ts
 import { operatorDetails } from './operator.ts';
 import { confirmationLifetime, hour, managementLifetime, privateKey, tokenDigest, tokenPattern } from './links.ts';
 import { TERMS_VERSION } from '../src/lib/terms.ts';
+import { normalizeEmail } from '../src/lib/email-address.ts';
+import { temporaryDomain } from '../src/lib/disposable.ts';
+import { hasMailRoute } from './mail-domain.ts';
 
 const consentVersion='alerts-v2';
 const closed=Number.MAX_SAFE_INTEGER;
@@ -13,16 +16,6 @@ export function mailReady(env: Env) {
   return !!(env.MAIL_ENABLED==='true' && env.MAILAPP_SECRET && env.MAILAPP_SECRET.length>=32 &&
     /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(env.MAILAPP_URL ?? '') &&
     /^https:\/\/[a-z0-9.-]+\.workers\.dev$/.test(env.PUBLIC_ORIGIN ?? '') && operatorDetails(env));
-}
-
-function normalizeEmail(value:unknown) {
-  const email=typeof value==='string'?value.trim().toLowerCase():'';
-  const [local,domain,...extra]=email.split('@');
-  if(!domain || extra.length || email.length>254 || local.length>64) return;
-  if(!/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(local) || local.startsWith('.') || local.endsWith('.') || local.includes('..')) return;
-  const labels=domain.split('.');
-  if(labels.length<2 || labels.some(label=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return;
-  return email;
 }
 
 const approved='EXISTS(SELECT 1 FROM signup_cooldown WHERE email_key=? AND grant_id=?)';
@@ -62,9 +55,15 @@ export async function subscribe(body: Record<string, unknown>, env: Env, onQueue
   if (body.acceptedTermsVersion !== TERMS_VERSION) return 400;
   const email=normalizeEmail(body.email);
   if(!email) return 400;
+  const domain=email.split('@')[1];
+  if(temporaryDomain(domain)) return 422;
   const preference=validSelection(body,await latest(env.DB));
   if(!preference) return 400;
   if(!mailReady(env)) return 503;
+  // Keep recovery and deletion available even if a domain is later blocked.
+  try {
+    if(!await hasMailRoute(domain)) return 422;
+  } catch { return 503; }
 
   const {pref_group,category,area,manual,path}=preference;
   const now=Date.now(), {statement,match}=await requestGrant(env,email,now);

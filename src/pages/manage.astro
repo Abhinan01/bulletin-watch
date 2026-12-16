@@ -4,17 +4,17 @@ import Publication from '../layouts/Publication.astro';
 ---
 <Publication title="Manage email alerts"><article class="prose"><h1 id="title">Manage your subscription</h1><p id="status" role="status">Open the private link in your Bulletin Watch email to manage your subscription.</p><button hidden class="action" id="action"></button>
 <form id="recover" method="post" action="/api/manage">
-  <label for="recover-email">Email address used for alerts</label>
-  <div class="email-line"><input id="recover-email" type="email" autocomplete="email" required maxlength="254" />
+  <label for="recover-email">Email address used for alerts<span class="required-mark" aria-hidden="true">*</span></label>
+  <div class="email-line"><input id="recover-email" type="email" autocomplete="email" required maxlength="254" aria-describedby="recover-status" />
   <button type="submit" class="action">Email me a management link</button></div>
   <p id="recover-status" role="status"></p>
 </form>
 <form id="prefs" hidden>
-  <label for="pref-group">Preference group</label><Choice id="pref-group"><option value="family">Family-sponsored</option><option value="employment">Employment-based</option></Choice>
-  <label for="pref-category">Visa category</label><Choice id="pref-category"></Choice>
-  <label for="pref-mode">Choose by</label><Choice id="pref-mode"><option value="country">Country or area</option><option value="column">Official chart column</option></Choice>
-  <label id="pref-area-label" for="pref-area">Country or area</label><Choice id="pref-area"></Choice>
-  <label for="pref-path">Processing path</label><Choice id="pref-path"></Choice>
+  <label for="pref-group">Preference group<span class="required-mark" aria-hidden="true">*</span></label><Choice id="pref-group"><option value="family">Family-sponsored</option><option value="employment">Employment-based</option></Choice>
+  <label for="pref-category">Visa category<span class="required-mark" aria-hidden="true">*</span></label><Choice id="pref-category"></Choice>
+  <label for="pref-mode">Choose by<span class="required-mark" aria-hidden="true">*</span></label><Choice id="pref-mode"><option value="country">Country or area</option><option value="column">Official chart column</option></Choice>
+  <label id="pref-area-label" for="pref-area"><span id="pref-area-name">Country or area</span><span class="required-mark" aria-hidden="true">*</span></label><Choice id="pref-area"></Choice>
+  <label for="pref-path">Processing path<span class="required-mark" aria-hidden="true">*</span></label><Choice id="pref-path"></Choice>
   <button class="action" type="submit">Save preferences</button>
   <button type="button" id="unsubscribe-here">Unsubscribe from this row</button>
   <button type="button" id="remove-all">Delete all my subscriptions</button><button hidden type="button" id="confirm-delete">Confirm permanent deletion</button>
@@ -22,12 +22,22 @@ import Publication from '../layouts/Publication.astro';
 <script>
   import {categories,columnFor,countries,paths,preferredEdition,usableEdition,currentMonth,type Edition,type Group,type Selection} from '../lib/bulletin';
   import { enhanceChoices, setOptions } from '../lib/choices';
+  import { normalizeEmail } from '../lib/email-address';
   const syncChoices = enhanceChoices();
   const recover=document.querySelector<HTMLFormElement>('#recover')!;
   const recoverStatus=document.querySelector<HTMLElement>('#recover-status')!;
+  const input=document.querySelector<HTMLInputElement>('#recover-email')!;
+  input.oninput=()=>{
+    input.setCustomValidity('');
+    recoverStatus.textContent='';
+  };
   recover.onsubmit=async event=>{
     event.preventDefault();
-    const input=document.querySelector<HTMLInputElement>('#recover-email')!;
+    if (!normalizeEmail(input.value)) {
+      input.setCustomValidity('Enter a valid email address.');
+      input.reportValidity();
+      return;
+    }
     const button=recover.querySelector('button')!;
     button.disabled=true;
     try {
@@ -46,7 +56,7 @@ import Publication from '../layouts/Publication.astro';
   function areas() {
     const columns=new Set([...edition[group()].final.columns,...edition[group()].filing.columns]);
     const manual = field('mode').value === 'column';
-    document.getElementById('pref-area-label')!.textContent = manual ? 'Official chart column' : 'Country or area';
+    document.getElementById('pref-area-name')!.textContent = manual ? 'Official chart column' : 'Country or area';
     setOptions(field('area'), manual ? [...columns].map(c => [c, c]) : [...countries].sort((a,b) => a[1].localeCompare(b[1])));
   }
   function categoryOptions() {
@@ -147,14 +157,28 @@ import Publication from '../layouts/Publication.astro';
       }
     }
   }
+  function invalidPreferences() {
+    const invalid: HTMLElement[] = [];
+    for (const select of form.querySelectorAll('select')) {
+      const trigger = document.getElementById(select.id + '-trigger')!;
+      if (select.value) trigger.removeAttribute('aria-invalid');
+      else {
+        trigger.setAttribute('aria-invalid', 'true');
+        invalid.push(trigger);
+      }
+    }
+    return invalid;
+  }
+  form.addEventListener('change', () => {
+    if (form.querySelector('[aria-invalid=true]') && !invalidPreferences().length) status.textContent = '';
+  });
   form.onsubmit=async event=>{
     event.preventDefault();
     if (save.hidden) return;
-    for (const id of ['category', 'area']) {
-      if (field(id).value) continue;
-      const label = document.getElementById('pref-' + id + '-label')!.textContent;
-      status.textContent = 'Choose an option for “' + label + '” before saving.';
-      document.getElementById('pref-' + id + '-trigger')!.focus();
+    const [first] = invalidPreferences();
+    if (first) {
+      status.textContent = 'Choose an option for each required field before saving.';
+      first.focus();
       return;
     }
     await changePreferences({action:'update',month:edition.month,group:group(),category:field('category').value,

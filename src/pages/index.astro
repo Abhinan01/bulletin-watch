@@ -31,15 +31,16 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
 <p hidden id="stale" class="notice" role="status"></p>
 <noscript><p class="notice">Enable JavaScript to look up a row or request email alerts. You can also read the <a href={e.source} target="_blank" rel="noopener noreferrer">official bulletin for {monthName(e.month)}</a>.</p></noscript>
 
+<p class="required-key"><span class="required-mark" aria-hidden="true">*</span> Required fields</p>
 <form id="lookup-form" method="post" aria-label="Find your bulletin row" novalidate>
   <fieldset class="field">
-    <legend>Preference group</legend>
+    <legend>Preference group<span class="required-mark" aria-hidden="true">*</span></legend>
     <div class="segments">
-      {Object.entries(groups).map(([val,label]) => <label><input type="radio" name="group" value={val} checked={val==='family'}/><span>{label}</span></label>)}
+      {Object.entries(groups).map(([val,label]) => <label><input type="radio" name="group" value={val} required checked={val==='family'}/><span>{label}</span></label>)}
     </div>
   </fieldset>
   <div class="field">
-    <label for="category">Visa category</label>
+    <label for="category">Visa category<span class="required-mark" aria-hidden="true">*</span></label>
     <Choice id="category" describedBy="category-help category-error" placeholder="Choose a visa category">
       <option value="" selected disabled hidden>Choose a visa category</option>
       {categories(e,'family').map(c => <option value={c.id}>{c.id} — {c.name}</option>)}
@@ -49,7 +50,7 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
   </div>
   <div class="field">
     <div class="field-heading">
-      <label for="country" id="area-label" data-labels="column">Country of chargeability</label>
+      <label for="country" id="area-label" data-labels="column"><span id="area-name">Country of chargeability</span><span class="required-mark" aria-hidden="true">*</span></label>
       <button id="area-mode" class="text-button" type="button">Choose chart column</button>
     </div>
     <div id="country-box">
@@ -65,7 +66,7 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
     <p id="area-error" class="field-error" role="alert"></p>
   </div>
   <div class="field">
-    <label for="path">Processing path</label>
+    <label for="path">Processing path<span class="required-mark" aria-hidden="true">*</span></label>
     <Choice id="path" describedBy="path-error" placeholder="Choose a processing path">
       <option value="" selected disabled hidden>Choose a processing path</option>
       {Object.entries(paths).map(([val,label])=><option value={val}>{label}</option>)}
@@ -82,7 +83,7 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
     <div>
       <div class="terms-line">
         <input id="terms" type="checkbox" required autocomplete="off" aria-labelledby="agree terms-name" aria-describedby="terms-help terms-error"/>
-        <div><label for="terms" id="agree">I agree to the</label> <a id="terms-name" href="/terms/">Terms of Service</a></div>
+        <div><label for="terms" id="agree">I agree to the</label> <a id="terms-name" href="/terms/">Terms of Service</a><span class="required-mark" aria-hidden="true">*</span></div>
         <span class="sr-only" id="terms-help">Required for lookup and email alerts.</span>
       </div>
       <p id="terms-error" class="field-error" role="alert"></p>
@@ -139,7 +140,7 @@ const checkedAt = e.verifiedAt ?? seed.checkedAt;
     <p>Get every monthly bulletin, even when your cutoffs stay the same. We’ll also send corrections and USCIS filing chart updates that affect your selection.</p>
   </div>
   <form id="signup" method="post" action="/api/subscribe" novalidate>
-    <label class="sr-only" for="email">Email address</label>
+    <label for="email">Email address<span class="required-mark" aria-hidden="true">*</span> <span class="optional">Required for alerts only</span></label>
     <div class="email-line">
       <input id="email" type="email" autocomplete="email" placeholder="Your email address" required maxlength="254" aria-describedby="email-help email-error"/>
       <button class="action" id="signup-button" type="submit" disabled>Email me when this changes</button>

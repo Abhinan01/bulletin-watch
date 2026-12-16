@@ -135,15 +135,19 @@ button:disabled .tab-month { font-size: 16px; font-weight: 400; letter-spacing: 
 .notice { padding: 12px 16px; font-size: 15px; margin: 16px 0; border-left: 3px solid var(--accent); background: var(--wash) }
 
 /* Lookup */
+.required-key { margin-top: 13px; font-size: 13px; color: var(--dim) }
+.required-mark { color: #ff8389; font-weight: 700; margin-left: .2em }
+.required-key .required-mark { margin-left: 0 }
+:root[data-theme=light] .required-mark { color: #b2162b }
 #lookup-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.03fr);
   gap: 20px 24px;
-  padding: 24px 0 30px;
+  padding: 10px 0 30px;
   border-bottom: 2px solid var(--text);
 }
 .field { min-width: 0; border: none; align-self: start }
-.field > label, legend, .field-heading label { display: block; font-size: 14px; font-weight: 630; margin-bottom: 7px; line-height: 1.4 }
+.field > label, legend, .field-heading label, #signup > label { display: block; font-size: 14px; font-weight: 630; margin-bottom: 7px; line-height: 1.4 }
 .optional { margin-left: 5px; font-size: 13px; font-weight: 400; color: var(--dim) }
 .segments { display: flex }
 .segments label {
@@ -183,15 +187,17 @@ input::placeholder { color: var(--dim) }
 .field-heading button { font-size: 13px; margin-bottom: 7px }
 .help, .mapping, .comparison { display: block; font-size: 13px; line-height: 1.4; color: var(--dim); margin-top: 6px; font-weight: 400 }
 .mapping { color: var(--accent); font-weight: 540; margin-top: 4px }
+.mapping:has(+ #area-error:not(:empty)) { display: none }
 .field-error:not(:empty) { margin-top: 6px; font-size: 13px; line-height: 1.4; color: var(--error); font-weight: 540 }
-#lookup-form [aria-invalid=true], #signup [aria-invalid=true] { border-color: var(--error) }
+:is(#lookup-form, #signup, #prefs) [aria-invalid=true] { border-color: var(--error) }
+#terms[aria-invalid=true] { box-shadow: 0 0 0 2px var(--error); border-radius: 2px }
 #signup .field-error { color: var(--error) }
 #private-help { gap: 5px }
 #private-help svg { width: 14px; height: 14px }
-.lookup-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-self: start; margin-top: 26px }
+.lookup-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-self: start; align-items: start; margin-top: 26px }
 .terms-line { font-size: 14px; gap: 8px; line-height: 1.35 }
 .terms-line label { cursor: pointer }
-.terms-line div { max-width: 125px }
+.terms-line div { max-width: 125px; text-wrap: balance }
 .terms-line a { font-weight: 550 }
 .action {
   min-height: 45px; padding: 9px 15px; justify-content: center; background: var(--cta); color: var(--cta-text);
@@ -238,7 +244,7 @@ input::placeholder { color: var(--dim) }
 .subscribe { display: grid; grid-template-columns: 1fr 1fr; column-gap: 6%; margin-top: 10px; border-top: 1px solid var(--rule); padding-top: 26px }
 .subscribe h2 { font-size: 21px }
 .subscribe p { margin-top: 5px }
-#signup { min-width: 0; padding-top: 12px }
+#signup { min-width: 0 }
 #signup .email-line { display: flex; gap: 8px }
 #signup input { flex: 1; font-size: 16px }
 #signup .action { padding-inline: 18px; font-size: 14px }
@@ -282,6 +288,7 @@ input::placeholder { color: var(--dim) }
   #edition-switch button { padding: 13px 4px 15px }
   .verification { flex-direction: row; align-items: center; gap: 6px 13px }
   .subscribe { display: block }
+  #signup { margin-top: 16px }
   #signup .email-line { margin: 4px 0 10px }
 }
 @media (max-width: 760px) {
@@ -307,7 +314,7 @@ input::placeholder { color: var(--dim) }
   .tab-month { font-size: clamp(16px, 4.8vw, 20px) }
   button:disabled .tab-month { font-size: 15px; line-height: 1.6 }
   .verification { align-items: flex-start; flex-direction: row }
-  #lookup-form { padding: 20px 0; gap: 17px }
+  #lookup-form { padding: 10px 0 20px; gap: 17px }
   input:not([type=checkbox],[type=radio]), select { font-size: 16px }
   .segments label { padding: 9px 5px; font-size: 13px; letter-spacing: -.015em; gap: 6px }
   .field-heading { column-gap: 8px }
@@ -339,6 +346,6 @@ input::placeholder { color: var(--dim) }
 }
 @media print {
   :root { color-scheme: light; --paper: white; --text: black; --dim: #222; --accent: #111; --wash: #eee }
-  .tools, .mast nav, .subscribe, footer, #lookup-form:has(~ #row-preview:not([hidden])) { display: none }
+  .tools, .mast nav, .subscribe, footer, .required-key, #lookup-form:has(~ #row-preview:not([hidden])) { display: none }
   .mast { color: black; background: white }
 }

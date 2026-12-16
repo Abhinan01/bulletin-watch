@@ -7,6 +7,7 @@ import {
 import { TERMS_VERSION } from './terms';
 import { enhanceChoices, setOptions } from './choices';
 import { priorityISO } from './priority-date';
+import { normalizeEmail } from './email-address';
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const select = (id: string) => el<HTMLSelectElement>(id);
@@ -39,6 +40,9 @@ const badge = el('upcoming-badge');
 const noticeKey = 'bulletin-watch-upcoming-shown';
 let announcedMonth: string | undefined;
 let signupInProgress = false;
+let selectionChecked = false;
+let emailChecked = false;
+let temporaryDomain: typeof import('./disposable').temporaryDomain | undefined;
 let editionPicked = false;
 let mailStatus = 'Checking email availability…';
 
@@ -71,6 +75,7 @@ function updateSelection() {
   const columns = columnLabel(columnFor(charts.filing.columns, s.area, manual), columnFor(charts.final.columns, s.area, manual));
   country.setCustomValidity(!manual && !area ? 'Choose a country or area from the list.' : '');
   el('mapping').textContent = columns ? (manual ? 'Official column · ' : countries.get(area) + ' → ') + columns : 'Choose a country or official column to see your match.';
+  if (selectionChecked) checkSelection();
   updateMailAvailability();
 }
 
@@ -234,7 +239,7 @@ function showList(query: string) {
 function choose(code: string) {
   area = code;
   country.value = countries.get(code)!;
-  clearError(country, 'area-error');
+  setError(country, 'area-error', '');
   closeList();
   updateSelection();
 }
@@ -243,6 +248,7 @@ country.addEventListener('click', () => { if (el('country-list').hidden) showLis
 country.addEventListener('input', () => {
   const key = areaKey(country.value);
   area = allCountries.find(([code]) => searchKeys.get(code) === key)?.[0] ?? '';
+  if (area && !selectionChecked) setError(country, 'area-error', '');
   showList(country.value); updateSelection();
 });
 country.addEventListener('blur', closeList);
@@ -252,7 +258,7 @@ country.addEventListener('keydown', event => {
     event.preventDefault();
     const code = choices[highlighted]?.[0] ?? (area || (choices.length === 1 ? choices[0][0] : undefined));
     if (code) choose(code);
-    else fieldError(country, 'area-error', 'Choose a country or area from the list.');
+    else setError(country, 'area-error', 'Choose a country or area from the list.');
     return;
   }
   if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
@@ -267,8 +273,8 @@ country.addEventListener('keydown', event => {
 el('country-list').addEventListener('pointerdown', event => { event.preventDefault(); });
 el('country-list').addEventListener('click', event => { const code = (event.target as HTMLElement).dataset.code; if (code) choose(code); });
 el('area-mode').addEventListener('click', () => {
-  clearError(country, 'area-error');
-  clearError(el('column-trigger'), 'area-error');
+  (manual ? el('column-trigger') : country).removeAttribute('aria-invalid');
+  el('area-error').textContent = '';
   manual = !manual; closeList(); el('country-box').hidden = manual; el('column-box').hidden = !manual;
   if (manual) {
     const charts = edition()[group];
@@ -280,7 +286,7 @@ el('area-mode').addEventListener('click', () => {
   el('country-help').hidden = manual;
   country.disabled = manual;
   el<HTMLLabelElement>('area-label').htmlFor = manual ? 'column-trigger' : 'country';
-  el('area-label').textContent = manual ? 'Official chart column' : 'Country of chargeability';
+  el('area-name').textContent = manual ? 'Official chart column' : 'Country of chargeability';
   el('area-mode').textContent = manual ? 'Choose by country' : 'Choose chart column';
   updateSelection();
   (manual ? el('column-trigger') : country).focus();
@@ -304,76 +310,107 @@ for (const tab of tabs) {
     target.focus();
   });
 }
-function fieldError(control: HTMLElement, id: string, message: string) {
-  el(id).textContent = message;
-  control.setAttribute('aria-invalid', 'true');
-  control.focus();
+function setError(control: HTMLElement, id: string, message: string) {
+  if (message) control.setAttribute('aria-invalid', 'true');
+  else control.removeAttribute('aria-invalid');
+  if (el(id).textContent !== message) el(id).textContent = message;
+}
+function checkSelection() {
+  setError(el('category-trigger'), 'category-error', categoryField.value ? '' : 'Choose a visa category.');
+  if (manual) setError(el('column-trigger'), 'area-error', column.value ? '' : 'Choose an official chart column.');
+  else setError(country, 'area-error', area ? '' : 'Choose a country or area from the list.');
+  setError(el('path-trigger'), 'path-error', pathField.value ? '' : 'Choose a processing path.');
+  setError(priority, 'priority-error', priority.value.trim() && !priorityISO(priority.value)
+    ? 'Enter a valid date in MM/DD/YYYY format or leave it blank.' : '');
+  setError(terms, 'terms-error', terms.checked ? '' : 'Agree to the Terms of Service to continue.');
+}
+function emailError() {
+  if (!email.value.trim()) return 'Enter your email address.';
+  const address = normalizeEmail(email.value);
+  if (!address || !email.validity.valid) return 'Enter a valid email address.';
+  if (temporaryDomain?.(address.split('@')[1])) return 'Temporary email addresses aren’t supported. Use your regular email address.';
+  return '';
+}
+function validate(signup: boolean) {
+  selectionChecked = true;
+  emailChecked = signup;
+  checkSelection();
+  setError(email, 'email-error', signup ? emailError() : '');
+  const first = document.querySelector<HTMLElement>('#lookup-form [aria-invalid=true], #signup [aria-invalid=true]');
+  if (!first) return true;
+  first.focus();
+  // Focusing country search normally opens the menu over the error messages.
+  if (first === country) closeList();
   return false;
-}
-function clearError(control: HTMLElement, id: string) {
-  control.removeAttribute('aria-invalid');
-  el(id).textContent = '';
-}
-function validateSelection() {
-  if (!terms.checked) return fieldError(terms, 'terms-error', 'Agree to the Terms of Service to continue.');
-  if (!categoryField.value) return fieldError(el('category-trigger'), 'category-error', 'Choose a visa category.');
-  if (manual && !column.value) return fieldError(el('column-trigger'), 'area-error', 'Choose an official chart column.');
-  if (!manual && !area) return fieldError(country, 'area-error', 'Choose a country or area from the list.');
-  if (!pathField.value) return fieldError(el('path-trigger'), 'path-error', 'Choose a processing path.');
-  if (priority.value.trim() && !priorityISO(priority.value)) {
-    return fieldError(priority, 'priority-error', 'Enter a valid date in MM/DD/YYYY format or leave it blank.');
-  }
-  return true;
 }
 document.querySelectorAll<HTMLInputElement>('[name="group"]').forEach(radio => radio.addEventListener('change', () => {
   group = radio.value as Group;
-  clearError(el('category-trigger'), 'category-error');
   updateFields();
 }));
-for (const [id,error] of [['category','category-error'],['column','area-error'],['path','path-error']]) {
-  el(id).addEventListener('change', () => {
-    clearError(el(id + '-trigger'), error);
-    updateSelection();
-  });
-}
-country.addEventListener('input', () => clearError(country, 'area-error'));
-priority.addEventListener('input', () => { clearError(priority, 'priority-error'); invalidateRow(); });
-email.addEventListener('input', () => clearError(email, 'email-error'));
+for (const field of [categoryField, column, pathField]) field.addEventListener('change', updateSelection);
+priority.addEventListener('input', () => { if (selectionChecked) checkSelection(); invalidateRow(); });
+email.addEventListener('input', () => {
+  if (emailChecked) setError(email, 'email-error', emailError());
+  if (!signupInProgress) el('signup-status').textContent = '';
+});
 terms.addEventListener('change', () => {
+  if (selectionChecked) checkSelection();
   if (!terms.checked) {
     invalidateRow('Agree to the terms before looking up your row again.');
   } else {
-    clearError(terms, 'terms-error');
     if (row.hidden) el('lookup-status').textContent = '';
   }
 });
 el('lookup-form').addEventListener('submit', event => {
   event.preventDefault();
-  if (validateSelection()) renderRow();
+  if (validate(false)) renderRow();
 });
 el('signup').addEventListener('submit', async event => {
   event.preventDefault();
-  if (signupButton.disabled || !validateSelection()) return;
-  if (!email.validity.valid) {
-    fieldError(email, 'email-error', email.value ? 'Enter a valid email address.' : 'Enter your email address.');
-    return;
-  }
-  const s = selection(), facts = selectionFacts(edition(), s);
-  if (!facts.filing.value || !facts.final.value) {
-    el('signup-status').textContent = 'Both chart entries must be verified for email alerts. Check your selection and the official bulletin.';
-    return;
-  }
+  if (signupButton.disabled) return;
+  el('signup-status').textContent = '';
+  const valid = validate(true);
+  const requestedEmail = email.value;
+  if (!normalizeEmail(requestedEmail)) return;
+  const requestedMonth = month;
+  const s = selection();
   signupInProgress = true;
   updateMailAvailability();
-  const requestedEmail = email.value;
-  el('signup-status').textContent = 'Requesting confirmation…';
   try {
+    // Keep the domain list out of the initial lookup bundle. The Worker also
+    // enforces the policy if this optional browser-side download fails.
+    if (!temporaryDomain) {
+      temporaryDomain = await import('./disposable').then(module => module.temporaryDomain).catch(() => undefined);
+    }
+    if (!emailChecked || email.value !== requestedEmail) return;
+    if (!valid) {
+      setError(email, 'email-error', emailError());
+      return;
+    }
+    if (month !== requestedMonth || JSON.stringify(selection()) !== JSON.stringify(s)) {
+      el('signup-status').textContent = 'Your selection changed. Review it and request alerts again.';
+      return;
+    }
+    if (!emailEnabled || month < currentMonth() || !validate(true)) return;
+    const facts = selectionFacts(edition(), s);
+    if (!facts.filing.value || !facts.final.value) {
+      el('signup-status').textContent = 'Both chart entries must be verified for email alerts. Check your selection and the official bulletin.';
+      return;
+    }
+    el('signup-status').textContent = 'Requesting confirmation…';
     const response = await fetch('/api/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
       email: requestedEmail, month, group, category: s.category, area: s.area, manual, path: s.path, acceptedTermsVersion: TERMS_VERSION
     }) });
-    if (response.status === 202) {
+    if (email.value !== requestedEmail || !emailChecked) {
+      el('signup-status').textContent = '';
+    } else if (response.status === 202) {
       el('signup-status').textContent = 'Check your inbox for a link to confirm or manage alerts. If it doesn’t arrive, check your spam or junk folder. Wait an hour before requesting another link.';
-      if (email.value === requestedEmail) email.value = '';
+      emailChecked = false;
+      email.value = '';
+    } else if (response.status === 422) {
+      el('signup-status').textContent = '';
+      setError(email, 'email-error', 'Check the domain after @ or use a different, non-temporary email address.');
+      email.focus();
     } else if (response.status === 400) {
       el('signup-status').textContent = 'Check your email address and selections. If the problem continues, refresh the page and review the latest terms.';
     } else el('signup-status').textContent = 'Email signup is unavailable right now. Please try again later.';

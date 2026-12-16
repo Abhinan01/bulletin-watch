@@ -8,6 +8,12 @@ The Worker reads the State Department index and its linked editions through Clou
 
 Each new bulletin creates an update for confirmed subscribers, including rows whose dates stayed the same. Corrections and USCIS updates reach only affected selections. A delivery queue keeps email work separate from source checks. Google Apps Script sends each message individually.
 
+## Email checks
+
+New signups use a bundled [disposable-domain list](https://github.com/mziyut/disposable-email-domains-js). It changes only when the dependency is updated and redeployed. To refresh it, run `npm install --save-exact --ignore-scripts disposable-email-domains-js@latest`, review the lockfile and rerun the checks before deploying. A new listing does not disable an existing subscription or its management links.
+
+The Worker checks only the domain with [Cloudflare DNS](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-json/). A missing MX record allows address-record fallback. A [null MX](https://www.rfc-editor.org/rfc/rfc7505.html) explicitly rejects mail. A blocked or unroutable domain returns 422. A temporary DNS failure returns 503 and the reader can retry. Neither creates a pending subscription or consumes confirmation quota. The confirmation link verifies inbox access.
+
 ## Before deploying
 
 - [ ] Enter your real operator name and a monitored contact address. Decide who handles privacy requests and deletion while the site is paused. Verify the published notice. Determine whether the intended audience or message classification requires a postal address or other disclosures. [Launch policy review](../LAUNCH.md)

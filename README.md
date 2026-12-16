@@ -29,7 +29,7 @@ For adjustment of status, look for **Your Filing Chart** in the results and emai
 
 ## Follow your selection by email
 
-Enter your email address and select **Email me when this changes**. Open the confirmation email and select **Confirm email alerts** within 48 hours. Check your spam folder if the message is missing.
+Use an inbox you’ll keep access to. We block known temporary email services. Enter your address and select **Email me when this changes**. Open the confirmation email and select **Confirm email alerts** within 48 hours. Check your spam folder if the message is missing.
 
 Your subscription continues across months until you unsubscribe or delete it. You receive every new monthly bulletin, even when both dates stay the same. You also receive corrections affecting your row and, for adjustment of status, updates to the relevant USCIS filing chart.
 

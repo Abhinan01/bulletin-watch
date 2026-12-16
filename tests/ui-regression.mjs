@@ -26,6 +26,7 @@ async function start(t, data={}) {
     const url=new URL(request.url());
     if(url.origin!==base || url.search) {errors.push('Unexpected external request or query');return route.abort();}
     if(url.pathname==='/api/bulletins') return route.fulfill({json:data.sources ?? {...seed,emailEnabled:true}});
+    if(url.pathname==='/api/subscribe' && data.subscribe) return data.subscribe(route);
     if(url.pathname==='/api/manage') {
       const body=request.postDataJSON();
       if(body.action==='preferences')return route.fulfill({json:{pref_group:'employment',category:'EB-2',area:'NP',manual:0,path:'tracking'}});
@@ -39,6 +40,72 @@ async function start(t, data={}) {
   await page.goto(base+(data.path??'/'),{waitUntil:'networkidle'});
   return page;
 }
+
+test('required markers and errors match each action and follow corrections in either area mode',async t=>{
+  const page=await start(t);
+  const field=id=>page.locator('#'+id);
+  const invalid=()=>page.locator('[aria-invalid=true]').evaluateAll(list=>list.map(node=>node.id));
+  const missing=['category-trigger','country','path-trigger','terms'];
+  assert.deepEqual(await invalid(),[]);
+  assert.equal(await page.locator('#lookup-form .required-mark:visible').count(),5);
+  assert.equal(await page.locator('label[for=priority] .required-mark').count(),0);
+  assert.equal(await page.locator('label[for=email] .required-mark:visible').count(),1);
+  assert.match(await page.locator('label[for=email]').innerText(),/required for alerts only/i);
+  await field('lookup-button').tap();
+  assert.deepEqual(await invalid(),missing);
+  await field('priority').fill('02/30/2024');
+  await field('signup-button').tap();
+  assert.deepEqual(await invalid(),['category-trigger','country','path-trigger','priority','terms','email']);
+  await field('priority').fill('');
+  await field('terms').check();
+  await field('area-mode').tap();
+  assert.deepEqual(await invalid(),['category-trigger','column-trigger','path-trigger','email']);
+  assert.equal(await page.locator('#area-label .required-mark:visible').count(),1);
+  await page.getByRole('radio',{name:'Employment-based'}).check();
+  assert.deepEqual(await invalid(),['category-trigger','column-trigger','path-trigger','email']);
+  await field('category-trigger').press('Home');
+  await field('category-trigger').press('Enter');
+  await field('lookup-button').tap();
+  assert.deepEqual(await invalid(),['column-trigger','path-trigger']);
+  await field('area-mode').tap();
+  await field('country').press('Escape');
+  await field('lookup-button').tap();
+  assert.deepEqual(await invalid(),['country','path-trigger']);
+  assert(await field('country-list').isHidden());
+  await field('country').fill('Nep');
+  assert.deepEqual(await invalid(),['country','path-trigger']);
+  await field('country').fill('Nepal');
+  assert.deepEqual(await invalid(),['path-trigger']);
+  await field('path-trigger').press('End');
+  await field('path-trigger').press('Enter');
+  assert.deepEqual(await invalid(),[]);
+  await field('lookup-button').tap();
+  assert(await field('row-preview').isVisible());
+});
+
+test('a domain rejection is inline, a temporary failure permits retry and a corrected address clears the error',async t=>{
+  const responses=[422,503,202];
+  const page=await start(t,{subscribe:route=>route.fulfill({status:responses.shift(),json:{}})});
+  const field=id=>page.locator('#'+id);
+  await field('category-trigger').press('Home');
+  await field('category-trigger').press('Enter');
+  await field('country').fill('Nepal');
+  await field('path-trigger').press('End');
+  await field('path-trigger').press('Enter');
+  await field('terms').check();
+  await field('email').fill('user@example.invalid');
+  await field('signup-button').tap();
+  await page.getByText(/Check the domain after/).waitFor();
+  assert(await field('email').evaluate(node=>node===document.activeElement && node.getAttribute('aria-invalid')==='true'));
+  await field('email').fill('user+tag@new.example.invalid');
+  assert(await field('email-error').isHidden());
+  await field('signup-button').tap();
+  await page.getByText(/Email signup is unavailable/).waitFor();
+  assert(await field('signup-button').isEnabled());
+  await field('signup-button').tap();
+  await page.getByText(/Check your inbox/).waitFor();
+  assert.equal(responses.length,0);
+});
 
 test('Switching to manual mode preserves the country’s official column',async t=>{
   const page=await start(t);

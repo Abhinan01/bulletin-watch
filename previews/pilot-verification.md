@@ -20,7 +20,9 @@ These checks use simulated delivery and saved source data. A passing test does n
 
 ## Lookup and consent review
 
-The form opens with Family-sponsored selected, empty fields and an unchecked agreement. Browser tests cover lookup and signup by click, tap and keyboard. Incomplete submissions show an error at the first field that needs attention and move focus there. Looking up a row requires no email address. Editing a selection or clearing the agreement hides the previous result. The Terms of Service link opens in the current tab. External references open in a new tab.
+The form opens with Family-sponsored selected, empty fields and an unchecked agreement. Browser tests cover lookup and signup by click, tap and keyboard. A red asterisk marks each required field. Incomplete submissions highlight every missing or invalid field for that action and focus the first one. Correcting one field clears its own message. Looking up a row requires no email address. Editing a selection or clearing the agreement hides the previous result. The Terms of Service link opens in the current tab. External references open in a new tab.
+
+Signup tests cover malformed addresses, temporary email providers and their subdomains, domains without a mail route, and DNS outages. Rejected requests left no pending signup, queued email or cooldown record. Existing readers could still recover their subscription after their domain appeared on the blocklist.
 
 Desktop, 375px mobile and actual Chrome 200% zoom passed reflow checks. The keyboard test verified that Enter preserved the selected country and that a successful lookup moved focus to the results heading. The signup request contained the accepted terms version. The priority date stayed out of requests and browser storage. The Worker rejected missing or stale acceptance without creating a subscription or queuing email.
 

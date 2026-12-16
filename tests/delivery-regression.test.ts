@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import seed from '../src/data/verified.json' with {type:'json'};
 import { TERMS_VERSION } from '../src/lib/terms.ts';
-import { database } from './d1.ts';
+import { database, fixtureMailDns } from './d1.ts';
 import { deliver, manage, requestManagement, subscribe } from '../worker/mail.ts';
 import { hour, tokenDigest } from '../worker/links.ts';
 import worker from '../worker/index.ts';
@@ -12,6 +12,7 @@ const email='reader+alerts@example.invalid';
 const signup={...choice,email,acceptedTermsVersion:TERMS_VERSION};
 
 function setup(t:TestContext) {
+  fixtureMailDns(t);
   t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-14T12:00Z')});
   const {db,env}=database();
   t.after(()=>db.close());

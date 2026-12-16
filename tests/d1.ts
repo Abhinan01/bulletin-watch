@@ -1,6 +1,14 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import type { Env } from '../worker/store.ts';
+import { mailDns } from '../worker/mail-domain.ts';
+import type { TestContext } from 'node:test';
+
+// Fixture inboxes have no real DNS or delivery. Exercise the real resolver
+// separately with deterministic responses in mail-domain.test.ts.
+export function fixtureMailDns(t: TestContext) {
+  t.mock.method(mailDns, 'query', async () => ['10 mx.example.invalid.']);
+}
 
 // SQLite in memory, using the same schema and atomic batches as the Worker.
 export function database(lastMigration='9999') {

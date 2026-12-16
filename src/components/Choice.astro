@@ -12,7 +12,7 @@ const { id, describedBy, placeholder } = Astro.props;
   <select id={id} aria-describedby={describedBy} data-placeholder={placeholder}><slot /></select>
   <button type="button" id={id + '-trigger'} hidden role="combobox"
     aria-controls={id + '-list'} aria-expanded="false" aria-haspopup="listbox" aria-describedby={describedBy}
-    aria-required={placeholder ? 'true' : undefined}>
+    aria-required="true">
     <span class="chosen"></span><Icon name="down"/>
   </button>
   <ul hidden id={id + '-list'} class="choice-list" role="listbox"></ul>

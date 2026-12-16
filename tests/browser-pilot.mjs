@@ -38,6 +38,14 @@ async function expectFieldError(page, id, control, message) {
   assert(await hasFocus(field));
 }
 
+async function expectErrors(page, controls) {
+  const fields = page.locator('[aria-invalid=true]');
+  assert.deepEqual(await fields.evaluateAll(items => items.map(item => item.id)), controls);
+  assert.equal(await page.locator('.field-error:not(:empty):visible').count(), controls.length);
+  if (controls.length) assert(await hasFocus(fields.first()));
+  await checkReflow(page);
+}
+
 async function checkReflow(page) {
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Content exceeds the viewport');
 }
@@ -123,8 +131,10 @@ try {
   assert(await desktop.locator('#row-preview').isHidden(), 'Choosing a country revealed a row');
   await tabTo(desktop, 'lookup-button');
   await desktop.keyboard.press('Enter');
-  await expectFieldError(desktop, 'terms', 'terms', 'Agree to the Terms of Service to continue.');
+  await expectErrors(desktop, ['category-trigger', 'path-trigger', 'terms']);
+  assert.equal(await desktop.locator('#terms-error').innerText(), 'Agree to the Terms of Service to continue.');
   assert(await desktop.locator('#row-preview').isHidden());
+  await tabTo(desktop, 'terms');
   await desktop.keyboard.press('Space');
   assert(await desktop.locator('#terms-error').isHidden());
   await desktop.locator('#lookup-button').click();
@@ -307,7 +317,7 @@ try {
   assert(await signup.locator('#signup-button').isEnabled());
   await signup.locator('#priority').fill(privateDate);
   await signup.locator('#signup-button').click();
-  await expectFieldError(signup, 'terms', 'terms', 'Agree to the Terms of Service to continue.');
+  await expectErrors(signup, ['category-trigger', 'country', 'path-trigger', 'terms', 'email']);
   await signup.locator('#terms').check();
   await signup.locator('#signup-button').click();
   await expectFieldError(signup, 'category', 'category-trigger', 'Choose a visa category.');
@@ -326,6 +336,15 @@ try {
   await signup.locator('#email').fill('invalid');
   await signup.locator('#email').press('Enter');
   await expectFieldError(signup, 'email', 'email', 'Enter a valid email address.');
+  for (const address of ['name@localhost', 'name..name@sample.org', 'name@sample.123']) {
+    await signup.locator('#email').fill(address);
+    await signup.locator('#signup-button').click();
+    await expectFieldError(signup, 'email', 'email', 'Enter a valid email address.');
+  }
+  await signup.locator('#email').fill('private+test@sub.MAILINATOR.com');
+  await signup.locator('#signup-button').click();
+  await signup.locator('#email-error').getByText(/Temporary email/).waitFor();
+  await expectErrors(signup, ['email']);
   assert.equal(submitted.length, 0);
   assert(await signup.locator('#row-preview').isHidden());
   await signup.locator('#email').fill('browser@example.invalid');
@@ -373,7 +392,7 @@ try {
   await mobile.goBack();
   assert.equal(await mobile.locator('#terms').isChecked(), false, 'Reading the terms checked the box');
   await mobile.locator('#lookup-button').tap();
-  await expectFieldError(mobile, 'terms', 'terms', 'Agree to the Terms of Service to continue.');
+  await expectErrors(mobile, ['category-trigger', 'country', 'path-trigger', 'terms']);
   await chooseLookupFields(mobile);
   await mobile.locator('#terms').check();
   await mobile.locator('#lookup-button').tap();

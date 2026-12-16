@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { database } from './d1.ts';
+import { database, fixtureMailDns } from './d1.ts';
 import seed from '../src/data/verified.json' with { type:'json' };
 import { monthName, indexUrl, uscisUrl } from '../src/lib/bulletin.ts';
 import { TERMS_VERSION } from '../src/lib/terms.ts';
@@ -14,6 +14,8 @@ import type { Outgoing } from '../worker/relay.ts';
 import { tokenDigest, confirmationLifetime, managementLifetime, hour } from '../worker/links.ts';
 import worker from '../worker/index.ts';
 import { deliver, manage, requestManagement, subscribe } from '../worker/mail.ts';
+
+test.beforeEach(fixtureMailDns);
 
 // Synthetic HTML exercises parser failure modes without publishing fixtures.
 function fixture(e: Edition) {
