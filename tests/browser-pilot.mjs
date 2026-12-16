@@ -87,6 +87,8 @@ try {
   await open(desktop);
   await checkReflow(desktop);
   assert.equal(await desktop.locator('#terms').isChecked(), false);
+  assert(await desktop.locator('#lookup-button').isDisabled());
+  assert(await desktop.locator('#signup-button').isDisabled());
   assert(await desktop.locator('#row-preview').isHidden());
   await desktop.screenshot({ path: output + '/desktop.png', fullPage: true });
 
@@ -102,11 +104,13 @@ try {
   await desktop.keyboard.press('Enter');
   assert.match(await desktop.locator('#mapping').innerText(), /India.*India/i);
   assert(await desktop.locator('#row-preview').isHidden(), 'Choosing a country revealed a row');
-  await tabTo(desktop, 'lookup-button');
-  await desktop.keyboard.press('Enter');
-  assert(await hasFocus(desktop.locator('#terms')), 'Lookup did not identify the required checkbox');
+  assert(await desktop.locator('#lookup-button').isDisabled());
+  await desktop.locator('#lookup-button').click({ force: true });
+  await desktop.locator('#priority').press('Enter');
   assert(await desktop.locator('#row-preview').isHidden());
+  await tabTo(desktop, 'terms');
   await desktop.keyboard.press('Space');
+  assert(await desktop.locator('#lookup-button').isEnabled());
   await tabTo(desktop, 'lookup-button');
   await desktop.keyboard.press('Enter');
   await desktop.locator('#row-preview').waitFor();
@@ -128,6 +132,7 @@ try {
     await desktop.locator('#row-preview').waitFor();
   }
   await desktop.locator('#terms').uncheck();
+  assert(await desktop.locator('#lookup-button').isDisabled());
   assert(await desktop.locator('#row-preview').isHidden(), 'Withdrawing agreement left the result visible');
   await desktop.emulateMedia({ colorScheme: 'dark' });
   assert.equal(await desktop.locator('html').evaluate(root => getComputedStyle(root).colorScheme), 'dark');
@@ -265,11 +270,13 @@ try {
   await open(signup);
   await signup.locator('#priority').fill(privateDate);
   await signup.locator('#email').fill('browser@example.invalid');
+  assert(await signup.locator('#signup-button').isDisabled());
+  await signup.locator('#signup-button').click({ force: true });
   await signup.locator('#email').press('Enter');
-  assert(await hasFocus(signup.locator('#terms')), 'Signup did not identify the required checkbox');
   assert.equal(submitted.length, 0);
   assert(await signup.locator('#row-preview').isHidden());
   await signup.locator('#terms').check();
+  assert(await signup.locator('#signup-button').isEnabled());
   await signup.locator('#email').press('Enter');
   await signup.getByText(/Check your inbox for a link to confirm or manage alerts/).waitFor();
   assert.equal(submitted.length, 1);
@@ -283,6 +290,10 @@ try {
   await signup.locator('#lookup-button').click();
   await signup.locator('#row-preview').waitFor();
   assert.equal(submitted.length, 1, 'Looking up a row submitted another signup');
+  await signup.locator('#terms').uncheck();
+  assert(await signup.locator('#signup-button').isDisabled());
+  assert(await signup.locator('#lookup-button').isDisabled());
+  assert(await signup.locator('#row-preview').isHidden());
   assert(!JSON.stringify(submitted).includes(privateDate));
   assert(!await signup.evaluate(date => JSON.stringify([localStorage, sessionStorage]).includes(date), privateDate));
 
@@ -292,6 +303,7 @@ try {
   assert(await offline.locator('#signup-button').isDisabled());
   assert(await offline.locator('#row-preview').isHidden());
   await offline.locator('#terms').check();
+  assert(await offline.locator('#signup-button').isDisabled(), 'Agreement enabled signup while offline');
   await offline.locator('#lookup-button').click();
   await offline.locator('#row-preview').waitFor();
   await offline.close();
@@ -306,6 +318,7 @@ try {
   await mobile.getByRole('heading', { name: 'Terms of Service', level: 1 }).waitFor();
   await mobile.goBack();
   assert.equal(await mobile.locator('#terms').isChecked(), false, 'Reading the terms checked the box');
+  assert(await mobile.locator('#lookup-button').isDisabled());
   await mobile.locator('#terms').check();
   await mobile.locator('#lookup-button').tap();
   await mobile.locator('#row-preview').waitFor();

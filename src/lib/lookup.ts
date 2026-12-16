@@ -27,6 +27,7 @@ let choices: [string, string][] = [];
 let highlighted = -1;
 const terms = input('terms');
 const row = el('row-preview');
+const lookupButton = el<HTMLButtonElement>('lookup-button');
 const signupButton = el<HTMLButtonElement>('signup-button');
 const currentTab = el<HTMLButtonElement>('current');
 const upcomingTab = el<HTMLButtonElement>('upcoming');
@@ -54,9 +55,10 @@ function columnLabel(filing?: string, final?: string) {
   return filing === final ? filing : 'Filing: ' + (filing ?? 'No match') + ' · Final action: ' + (final ?? 'No match');
 }
 
-function updateMailAvailability() {
+function updateActionAvailability() {
   const archived = month < currentMonth();
-  signupButton.disabled = !emailEnabled || signupInProgress || archived;
+  lookupButton.disabled = !terms.checked;
+  signupButton.disabled = !terms.checked || !emailEnabled || signupInProgress || archived;
   el('email-availability').textContent = archived ? 'Email signup will reopen when a current or upcoming bulletin is available.' : mailStatus;
 }
 
@@ -67,7 +69,7 @@ function updateSelection() {
   const columns = columnLabel(columnFor(charts.filing.columns, s.area, manual), columnFor(charts.final.columns, s.area, manual));
   country.setCustomValidity(!manual && !area ? 'Choose a country or area from the list.' : '');
   el('mapping').textContent = columns ? (manual ? 'Official column · ' : countries.get(area) + ' → ') + columns : 'Choose a country or official column to see your match.';
-  updateMailAvailability();
+  updateActionAvailability();
 }
 
 function updateFields() {
@@ -305,6 +307,7 @@ document.querySelectorAll<HTMLInputElement>('[name="group"]').forEach(radio => r
 for (const id of ['category','column','path']) el(id).addEventListener('change', updateSelection);
 input('priority').addEventListener('input', () => invalidateRow());
 terms.addEventListener('change', () => {
+  updateActionAvailability();
   if (!terms.checked) {
     invalidateRow('Agree to the terms before looking up your row again.');
   } else if (row.hidden) {
@@ -325,7 +328,7 @@ el('signup').addEventListener('submit', async event => {
     return;
   }
   signupInProgress = true;
-  signupButton.disabled = true;
+  updateActionAvailability();
   const requestedEmail = email.value;
   el('signup-status').textContent = 'Requesting confirmation…';
   try {
@@ -339,7 +342,7 @@ el('signup').addEventListener('submit', async event => {
       el('signup-status').textContent = 'Check your email address and selections. If the problem continues, refresh the page and review the latest terms.';
     } else el('signup-status').textContent = 'Email signup is unavailable right now. Please try again later.';
   } catch { el('signup-status').textContent = 'We couldn’t reach the email service. Please try again.'; }
-  finally { signupInProgress = false; updateMailAvailability(); }
+  finally { signupInProgress = false; updateActionAvailability(); }
 });
 async function loadBulletins() {
   try {
@@ -360,7 +363,7 @@ async function loadBulletins() {
     emailEnabled = false;
     mailStatus = 'We couldn’t load the latest update. Refresh the page to try again.';
   }
-  updateMailAvailability();
+  updateActionAvailability();
 }
 
 let calendarMonth = currentMonth();
@@ -383,9 +386,12 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { checkRollover(); showNewEdition(); }
 });
 window.addEventListener('pageshow', event => {
-  if (event.persisted) { badge.hidden = true; checkRollover(); }
+  if (event.persisted) {
+    badge.hidden = true;
+    checkRollover();
+    updateActionAvailability();
+  }
 });
 renderEdition();
-el<HTMLButtonElement>('lookup-button').disabled = false;
 void loadBulletins();
 nextHour();
