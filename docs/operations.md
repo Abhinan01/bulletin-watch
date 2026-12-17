@@ -8,14 +8,32 @@ The Worker reads the State Department index and its linked editions through Clou
 
 Each new bulletin creates an update for confirmed subscribers, including rows whose dates stayed the same. Corrections and USCIS updates reach only affected selections. A delivery queue keeps email work separate from source checks. Google Apps Script sends each message individually.
 
-## Email checks
+## Signup checks and troubleshooting
 
-New signups use a bundled [disposable-domain list](https://github.com/mziyut/disposable-email-domains-js). It changes only when the dependency is updated and redeployed. To refresh it, run `npm install --save-exact --ignore-scripts disposable-email-domains-js@latest`, review the lockfile and rerun the checks before deploying. A new listing does not disable an existing subscription or its management links.
+Lookup runs in the browser. Both actions require a preference group, category, country or official column, processing path and agreement to the terms. Only signup requires email. The optional priority date stays out of requests. A visitor can request alerts directly when both entries are verified and signup is available.
 
-The Worker checks only the domain with [Cloudflare DNS](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-json/). A missing MX record allows address-record fallback. A [null MX](https://www.rfc-editor.org/rfc/rfc7505.html) explicitly rejects mail. A blocked or unroutable domain returns 422. A temporary DNS failure returns 503 and the reader can retry. Neither creates a pending subscription or consumes confirmation quota. The confirmation link verifies inbox access.
+The browser checks the form and the Worker independently validates the signup. For a support request, ask which message appeared. Never request a priority date, private link or copy of the form payload.
+
+| What happened | What to check |
+| --- | --- |
+| Fields are highlighted | Correct every marked field, starting with the first. Check for a missing category, an unselected country or column, a blank processing path, a malformed date or an unchecked agreement. |
+| The Worker returned 400 | Check the address, selection and accepted terms version. Refresh an old tab and review the current terms. |
+| The address was rejected (422) | Check the spelling of the domain after @, the temporary provider list and the domain’s mail records. A browser-side rejection can occur before any signup request. |
+| Signup is unavailable (503) | Check mail settings and service availability. A temporary DNS failure also returns 503. Retry later. |
+| No message after a 202 response | Check spam, the shared request limit and the mail queue. This response is the same for new, existing and rate-limited addresses. It does not confirm delivery or disclose subscription status. |
+
+Signup and management link requests share a limit of one per address and 30 across the service in a rolling hour. A new accepted request for the same pending selection replaces the old confirmation link and restarts the 48-hour window. An already confirmed selection receives a management link instead. **Manage alerts** checks address syntax but skips the new signup domain checks. Existing readers can still recover access, unsubscribe or delete their subscriptions.
+
+### How domain checks work
+
+The [bundled domain list](https://github.com/mziyut/disposable-email-domains-js) and [additional rules](../src/lib/disposable.ts) cover known temporary providers and their subdomains. No subscriber data goes to the list maintainer. The list can miss new providers or include a legitimate domain. To refresh the package, run `npm install --save-exact --ignore-scripts disposable-email-domains-js@latest`, review the dependency and lockfile changes, and run the [verification steps](../previews/pilot-verification.md#reproduce) before deploying.
+
+The Worker sends only the domain to [Cloudflare DNS](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-json/). It checks MX first, then A and AAAA if MX is absent. A [null MX](https://www.rfc-editor.org/rfc/rfc7505.html) explicitly declines mail. A rejected domain or failed DNS lookup creates no pending subscription, request limit record or queued message. A valid route cannot establish inbox access. The reader must confirm on the site.
 
 ## Before deploying
 
+- [ ] Run the [local checks](../previews/pilot-verification.md#reproduce). Confirm the [required fields](../previews/pilot/validation.png), signup before lookup, and recovery for an existing subscription. Use the local simulated relay for tests.
+- [ ] When revising the terms, update [TERMS_VERSION](../src/lib/terms.ts) to the effective date and release the site and Worker together. The page displays this date and the Worker checks it on new requests. Preserve existing consent records.
 - [ ] Enter your real operator name and a monitored contact address. Decide who handles privacy requests and deletion while the site is paused. Verify the published notice. Determine whether the intended audience or message classification requires a postal address or other disclosures. [Launch policy review](../LAUNCH.md)
 - [ ] Confirm access to both official sources from the deployment environment and verify the current edition. Keep the `BROWSER` binding from the template. Browser Run uses the Workers Free allowance, without an API key. [Launch policy review](../LAUNCH.md#agency-data-and-access)
 - [ ] Confirm Workers and D1 are on **Free**, and use the existing dedicated Gmail account with Apps Script MailApp. Confirm that the account permits this use, check its quota and choose a small initial audience. Google currently lists 100 recipients per day for consumer accounts and per-use limits can be lower. [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/) · [D1 limits](https://developers.cloudflare.com/d1/platform/limits/) · [MailApp quotas](https://developers.google.com/apps-script/guides/services/quotas)
@@ -23,7 +41,7 @@ The Worker checks only the domain with [Cloudflare DNS](https://developers.cloud
 
 ## Configure the dedicated sender
 
-For the existing sender, keep the same Apps Script deployment and secrets. To set up a new sender:
+For the existing sender, keep the same Apps Script deployment and secrets. Follow these steps for a new sender.
 
 1. Sign in to [Apps Script](https://script.google.com/home) with the dedicated Gmail account, create a project, and paste [Code.gs](../apps-script/Code.gs).
 2. Run `openssl rand -hex 32 | pbcopy` on macOS to copy a random secret. Save it in your password manager and under **Project Settings → Script properties** as `MAILAPP_SECRET`.
@@ -36,14 +54,14 @@ npm run email:connect
 
 ## Enable public hosting explicitly
 
-Only run these commands after the operator approves launch.
+Only run these commands after the operator approves launch. Create the private configuration once. If it already exists, keep its deployment settings.
 
 ```sh
 npx wrangler login
-cp wrangler.jsonc .pilot.wrangler.jsonc
+cp -n wrangler.jsonc .pilot.wrangler.jsonc
 ```
 
-Edit the ignored `.pilot.wrangler.jsonc` in a text editor:
+Edit the ignored `.pilot.wrangler.jsonc` in a text editor.
 
 - Set `OPERATOR_NAME` and `OPERATOR_EMAIL` in `vars`. These are published on the privacy page.
 - Set `workers_dev` to `true` and `PUBLIC_ENABLED` to `"true"`. Keep `preview_urls` false.

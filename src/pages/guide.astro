@@ -9,10 +9,12 @@ import { indexUrl, uscisUrl } from '../lib/bulletin';
 
     <h2>Find your row</h2>
     <p>Open the <a href="/">bulletin lookup</a>. <strong>Current</strong> shows this month’s bulletin. <strong>Upcoming</strong> says “Coming Soon” until we verify next month’s bulletin. Then the tab shows the month and you can select it.</p>
-    <p>Choose your preference group and the exact category listed in your case documents. Some categories have separate rows. For example, EB-3 Other Workers can have different dates from EB-3 Skilled Workers and Professionals.</p>
+    <p>The form starts with <strong>Family-sponsored</strong> selected. Switch to <strong>Employment-based</strong> if that’s your group. Choose the exact category listed in your case documents. For example, EB-3 Other Workers can have different dates from EB-3 Skilled Workers and Professionals.</p>
     <p id="chargeability">Your <strong>country of chargeability</strong> is usually where you were born. Some exceptions involve a spouse or parent. We show the official chart column that matches your selection. If you already know the column, select <strong>Choose chart column</strong>.</p>
     <p><a href="https://fam.state.gov/fam/09FAM/09FAM050302.html" target="_blank" rel="noopener noreferrer">State Department guidance on chargeability ↗</a></p>
-    <p>Select your processing path. You can enter a priority date for a private comparison or leave it blank. Review the <a href="/terms/">Terms of Service</a>. If you agree, check the box and select <strong>Look up bulletin</strong>. Repeat the lookup after changing a selection.</p>
+    <p>Select your processing path. To compare dates privately, type your priority date in MM/DD/YYYY format or use the calendar. You can leave it blank. Your date stays in your browser.</p>
+    <p>Review the <a href="/terms/">Terms of Service</a>. If you agree, check the box and select <strong>Look up bulletin</strong>. You can look up a row without an email address. Repeat the lookup after changing a selection.</p>
+    <p>A red asterisk (*) marks required fields. If anything is missing or invalid, the form shows all the fields to correct and moves to the first one. Each message clears as you fix that field.</p>
 
     <h2>Compare your priority date</h2>
     <p><strong>A date</strong> is a strict cutoff. Your priority date must be earlier. For example, with a cutoff of July 1, 2024, June 30 is earlier. July 1 and July 2 do not meet that cutoff.</p>
@@ -25,5 +27,18 @@ import { indexUrl, uscisUrl } from '../lib/bulletin';
     <p><strong>Consular processing.</strong> The Dates for Filing chart indicates when the National Visa Center (NVC) may request documents. Follow the instructions the NVC sends for your case. The Final Action Dates chart shows when a visa number may be available.</p>
     <p><strong>Just tracking.</strong> You can compare both charts over time. Each chart describes a different stage, so the dates can differ.</p>
     <p>Check the notes in the <a href={indexUrl} target="_blank" rel="noopener noreferrer">official Visa Bulletin ↗</a> for any restrictions or expiration dates that apply to your category.</p>
+
+    <h2 id="alerts">Get email alerts</h2>
+    <p>You can subscribe before or after a lookup. Complete the same required fields, accept the terms and enter an email address you control. Select <strong>Email me when this changes</strong>.</p>
+    <p>In the confirmation email, select <strong>Review and confirm</strong>. On the page that opens, select <strong>Confirm email alerts</strong> within 48 hours of your request. If you already follow that selection, look for a management link instead.</p>
+    <p>Alerts continue across months, regardless of the bulletin you chose at signup. You’ll get each new bulletin even when both dates stay the same, plus corrections and USCIS chart updates that affect your selection.</p>
+
+    <h2>Having trouble signing up?</h2>
+    <ul>
+      <li><strong>Address rejected.</strong> Check the spelling on both sides of the @ sign. Use a regular inbox. We block known temporary email services and domains without a mail route.</li>
+      <li><strong>Signup unavailable.</strong> Try again later. You can still look up a row without an email address.</li>
+      <li><strong>No email.</strong> Check your spam or junk folder. Wait an hour before requesting another link. For a pending signup, use the newest confirmation link.</li>
+    </ul>
+    <p>Use the private links in an alert to change your selection, unsubscribe or delete all your subscriptions. If you’ve lost your link, <a href="/manage/">request a new management link</a> with the email address you used for alerts.</p>
   </article>
 </Publication>

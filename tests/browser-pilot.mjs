@@ -51,9 +51,9 @@ async function checkReflow(page) {
 }
 
 // Keep the documentation images independent of the local D1 history and today's date.
-async function useScreenshotEdition(page) {
-  await page.clock.setFixedTime(new Date('2026-12-13T18:00:00Z'));
-  await page.route('**/api/bulletins', route => route.fulfill({ json: { ...seed, emailEnabled: false } }));
+async function useScreenshotEdition(page, emailEnabled = false) {
+  await page.clock.setFixedTime(new Date('2026-12-16T18:00:00Z'));
+  await page.route('**/api/bulletins', route => route.fulfill({ json: { ...seed, emailEnabled } }));
 }
 
 async function settleScreenshot(page, targetId) {
@@ -116,6 +116,30 @@ try {
   assert(await desktop.locator('#signup-button').isDisabled());
   assert(await desktop.locator('#row-preview').isHidden());
   await desktop.screenshot({ path: output + '/desktop.png', fullPage: true });
+
+  // Capture the README example and both pickers without entering an email or priority date.
+  const example = await browser.newPage({ viewport: { width: 1280, height: 980 } });
+  await useScreenshotEdition(example);
+  await open(example);
+  await example.getByRole('radio', { name: 'Employment-based' }).check();
+  await example.locator('#category-trigger').click();
+  await example.locator('#category-list').waitFor();
+  await settleScreenshot(example);
+  await example.screenshot({ path: output + '/category.png' });
+  await example.keyboard.press('Escape');
+  await chooseLookupFields(example, 'EB-2', 'Nepal', 'adjustment');
+  await example.locator('#priority-trigger').click();
+  await example.locator('#priority-calendar').waitFor();
+  await settleScreenshot(example);
+  await example.screenshot({ path: output + '/calendar.png' });
+  await example.keyboard.press('Escape');
+  await example.locator('#terms').check();
+  await example.locator('#lookup-button').click();
+  await example.locator('#row-preview').waitFor();
+  assert.match(await example.locator('#summary').innerText(), /EB-2.*Nepal/is);
+  await settleScreenshot(example);
+  await example.screenshot({ path: 'previews/eb2-nepal-lookup.png', fullPage: true });
+  await example.close();
 
   await desktop.keyboard.press('Tab');
   assert.equal(await desktop.evaluate(() => document.activeElement?.textContent), 'Skip to content');
@@ -307,17 +331,18 @@ try {
   // Accept test signup requests locally; no address or message is forwarded to the Worker or relay.
   const signup = await browser.newPage();
   const submitted = [];
-  await signup.clock.setFixedTime(new Date(seed.checkedAt));
-  await signup.route('**/api/bulletins', route => route.fulfill({ json: { ...seed, emailEnabled: true } }));
+  await useScreenshotEdition(signup, true);
   await signup.route('**/api/subscribe', async route => {
     submitted.push(route.request().postDataJSON());
     await route.fulfill({ status: 202, json: {} });
   });
   await open(signup);
   assert(await signup.locator('#signup-button').isEnabled());
-  await signup.locator('#priority').fill(privateDate);
   await signup.locator('#signup-button').click();
   await expectErrors(signup, ['category-trigger', 'country', 'path-trigger', 'terms', 'email']);
+  await settleScreenshot(signup);
+  await signup.screenshot({ path: output + '/validation.png', fullPage: true });
+  await signup.locator('#priority').fill(privateDate);
   await signup.locator('#terms').check();
   await signup.locator('#signup-button').click();
   await expectFieldError(signup, 'category', 'category-trigger', 'Choose a visa category.');
@@ -389,6 +414,7 @@ try {
   assert.equal(await mobile.locator('#official').getAttribute('target'), '_blank');
   await termsLink.tap();
   await mobile.getByRole('heading', { name: 'Terms of Service', level: 1 }).waitFor();
+  assert.equal(await mobile.locator('article time').getAttribute('datetime'), TERMS_VERSION);
   await mobile.goBack();
   assert.equal(await mobile.locator('#terms').isChecked(), false, 'Reading the terms checked the box');
   await mobile.locator('#lookup-button').tap();

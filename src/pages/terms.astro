@@ -12,7 +12,7 @@ const effectiveDate = new Intl.DateTimeFormat('en-US', {
   <article class="prose">
     <h1>Terms of Service</h1>
     <p>Effective <time datetime={TERMS_VERSION}>{effectiveDate}</time></p>
-    <p>Bulletin Watch provides free Visa Bulletin lookups and optional email alerts. By checking the agreement box, you accept these terms. You can look up dates without sharing an email address or subscribing.</p>
+    <p>Bulletin Watch provides free Visa Bulletin lookups and optional email alerts. By checking the agreement box, you accept these terms. The box is required for both a lookup and an alert request. You can look up dates without sharing an email address or subscribing.</p>
 
     <h2>Using the information</h2>
     <p>Bulletin Watch is an independent reference service. We have no affiliation with U.S. Citizenship and Immigration Services (USCIS) or the U.S. Department of State.</p>
@@ -20,7 +20,8 @@ const effectiveDate = new Intl.DateTimeFormat('en-US', {
     <p>Agencies may correct a chart or publish additional guidance after our last check. Before you act, verify the month, chart, cutoff and applicable notes in the <a href={indexUrl} target="_blank" rel="noopener noreferrer">official Visa Bulletin ↗</a> and, for adjustment of status, the <a href={uscisUrl} target="_blank" rel="noopener noreferrer">USCIS filing charts ↗</a>.</p>
 
     <h2>Subscribing to alerts</h2>
-    <p>Use an email address you control. To start alerts, request a subscription and confirm it using the link we send you. The link expires 48 hours after your request. If it expires before you confirm, request alerts again on the <a href="/">lookup page</a>.</p>
+    <p>Use an email address you control. We check the address format and whether the domain is set up to receive mail. We decline new signups from known temporary email services. These checks do not prevent you from <a href="/manage/">managing an existing subscription</a>.</p>
+    <p>To start alerts, select <strong>Review and confirm</strong> in the email we send you, then <strong>Confirm email alerts</strong> on our site. The link expires 48 hours after your request. If it expires, request alerts again on the <a href="/">lookup page</a>. A new confirmation link replaces the previous one for that selection.</p>
     <p>Your subscription follows your selection across months until you unsubscribe or delete it. We send each new monthly bulletin, even when both dates stay the same, and corrections affecting your selection. For adjustment of status, we also send updates when USCIS announces or changes the chart that applies to your selection.</p>
     <p>We check for updates on weekdays. Source outages, email limits and delivery failures can delay or prevent an alert. Check the official sources directly for time-sensitive information.</p>
 
